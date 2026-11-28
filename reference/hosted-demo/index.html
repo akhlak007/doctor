@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#123831">
+  <title>চেম্বার সিরিয়াল</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/app.css?v=4">
+  <script src="/demo.js?v=4" defer></script>
+  <script src="/voice-turns.js?v=4" defer></script>
+  <script src="/app.js?v=4" defer></script>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <img src="/icon-192.png" alt="" width="44" height="44">
+      <div><strong>চেম্বার সিরিয়াল</strong><span>ডাক্তারের কন্ট্রোল প্যানেল</span></div>
+      <button id="install" class="quiet" type="button">ফোনে রাখুন</button>
+    </div>
+  </header>
+  <main>
+    <p id="error" role="alert" hidden></p>
+    <div id="dashboard">
+      <section id="install-help" class="card install-help" hidden>
+        <h2>হোম স্ক্রিনে রাখুন</h2>
+        <p>Android Chrome-এ ⋮ মেনু থেকে <strong>Add to Home screen</strong> বা <strong>Install app</strong> চাপুন। iPhone Safari-তে Share থেকে <strong>Add to Home Screen</strong> চাপুন।</p>
+      </section>
+      <p class="demo-notice"><strong>ডেমো</strong> কলগুলো পরীক্ষামূলক। বুকিং এই ব্রাউজারেই থাকে।</p>
+      <div class="heading">
+        <div><p class="eyebrow">শুক্রবারের চেম্বার</p><h1 id="clinic"></h1></div>
+        <span id="current-status" class="badge"></span>
+      </div>
+      <div class="summary">
+        <section class="card control">
+          <div class="control-title">
+            <div><h2>ফোন এজেন্ট</h2><p id="switch-caption"></p></div>
+            <button id="toggle" type="button" class="switch" role="switch" aria-label="ফোন এজেন্ট"></button>
+          </div>
+          <div class="action-row">
+            <button id="cancel" class="outline" type="button"></button>
+          </div>
+        </section>
+        <section class="card capacity">
+          <h2>নিশ্চিত সিরিয়াল</h2>
+          <div><strong id="count">০</strong> <span>/ ৬০</span></div>
+          <progress id="progress" value="0" max="60" aria-label="নিশ্চিত সিরিয়াল"></progress>
+          <p>শুক্রবার সকাল ৯:৩০ থেকে · প্রতি ৭ মিনিটে</p>
+        </section>
+      </div>
+      <section class="card roster">
+        <h2>রোগীর তালিকা</h2>
+        <div id="empty">এখনো কোনো সিরিয়াল নিশ্চিত হয়নি।</div>
+        <div id="table-wrap" tabindex="0" aria-label="সিরিয়ালের তালিকা" class="table-wrap" hidden>
+          <table>
+            <thead><tr><th>সিরিয়াল</th><th>সময়</th><th>নাম</th><th>বয়স</th><th>ঠিকানা</th><th>কলার নম্বর</th></tr></thead>
+            <tbody id="appointments"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="demo-card" class="card" hidden>
+        <div class="control-title"><h2>পরীক্ষামূলক কল</h2><span class="badge">ডেমো</span></div>
+        <p class="note">শুধু নমুনা তথ্য ব্যবহার করুন। কথা শনাক্ত করতে ব্রাউজার তার স্পিচ সেবায় মাইক্রোফোনের অডিও পাঠাতে পারে।</p>
+        <button id="voice-preview" class="outline replay" type="button">এজেন্টের কণ্ঠ শুনুন</button>
+        <p id="dial-status" class="dial-status" role="status"></p>
+        <form id="dial" class="fields">
+          <div><label for="demo-time">পরীক্ষার সময় (বাংলাদেশ)</label><input id="demo-time" type="datetime-local" required></div>
+          <div><label for="phone">কলার নম্বর</label><input id="phone" type="tel" value="01700000001" required></div>
+          <button id="dial-button" class="primary">কল করুন</button>
+          <button id="dial-off" class="outline" type="submit" hidden>বন্ধ অবস্থায় কল পরীক্ষা</button>
+        </form>
+        <ol id="messages" class="messages" aria-live="polite"></ol>
+        <p id="audio-status" class="call-status" role="status" hidden></p>
+        <div id="call-actions" hidden>
+          <form id="say" class="fields">
+            <div><label for="utterance">কলারের কথা</label><input id="utterance" maxlength="250" placeholder="লিখুন বা মাইক্রোফোন ব্যবহার করুন" autocomplete="off"></div>
+            <button class="primary">বলুন</button>
+          </form>
+          <div class="tools">
+            <button id="mic" class="outline" type="button">মাইক্রোফোনে বলুন</button>
+            <button id="mute" class="outline" type="button">কিছু শোনা যায়নি</button>
+            <button id="hangup" class="outline" type="button">কল কাটুন</button>
+          </div>
+        </div>
+        <button id="play" class="outline replay" type="button" hidden>এজেন্টের কথা শুনুন</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
