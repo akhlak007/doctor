@@ -4,6 +4,7 @@ const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 const CAPACITY = 60;
 const CANCELLED = 'দুঃখিত, এই সপ্তাহে ডাক্তার বসছেন না, সিরিয়াল এখন বন্ধ।';
 const DIRECT = 'কলটি ডাক্তারের ফোনে যাচ্ছে।';
+const FULL = 'দুঃখিত, এই সপ্তাহের সব সিরিয়াল পূর্ণ। আপনার জন্য নতুন সিরিয়াল বরাদ্দ হয়নি।';
 
 const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -167,7 +168,7 @@ export class Booking {
     if (mode === 'cancelled') {
       return { route: 'announcement', message: CANCELLED, ended: true };
     }
-    return { route: 'doctor', reason: mode, message: DIRECT, ended: true };
+    return { route: 'doctor', reason: mode, message: mode === 'full' ? FULL : DIRECT, ended: true };
   }
 
   async start(nowMs, rawPhone) {
@@ -230,9 +231,6 @@ export class Booking {
       await this.db.prepare('UPDATE calls SET ended = 1 WHERE id = ?').bind(callId).run();
       return { route: 'ended', ended: true, message: 'কল শেষ হয়েছে।' };
     }
-    if (state.mode === 'full' && call.stage !== 'booked') {
-      return Booking.routed('full');
-    }
 
     let resolvedAction = action;
     let resolvedValue = value;
@@ -240,6 +238,11 @@ export class Booking {
       [resolvedAction, resolvedValue] = interpreter(call.stage, value);
     }
 
+    // A retry can recover an existing appointment even if the last slot was just taken.
+    if (state.mode === 'full' && call.stage !== 'booked' &&
+        !(call.stage === 'confirm' && resolvedAction === 'yes')) {
+      return Booking.routed('full');
+    }
     const response = await this.advance(call, resolvedAction, resolvedValue, nowMs);
     if (response?.route) return response;
     await this.db

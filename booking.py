@@ -9,6 +9,7 @@ DHAKA = timezone(timedelta(hours=6), 'Asia/Dhaka')
 CAPACITY = 60
 CANCELLED = 'দুঃখিত, এই সপ্তাহে ডাক্তার বসছেন না, সিরিয়াল এখন বন্ধ।'
 DIRECT = 'কলটি ডাক্তারের ফোনে যাচ্ছে।'
+FULL = 'দুঃখিত, এই সপ্তাহের সব সিরিয়াল পূর্ণ। আপনার জন্য নতুন সিরিয়াল বরাদ্দ হয়নি।'
 BN_DIGITS = str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯')
 EN_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
 
@@ -161,7 +162,7 @@ class Booking:
     def routed(mode):
         if mode == 'cancelled':
             return dict(route='announcement', message=CANCELLED, ended=True)
-        return dict(route='doctor', reason=mode, message=DIRECT, ended=True)
+        return dict(route='doctor', reason=mode, message=FULL if mode == 'full' else DIRECT, ended=True)
 
     def start(self, now, phone):
         phone = phone_key(phone)
