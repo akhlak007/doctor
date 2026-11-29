@@ -99,6 +99,11 @@ class VoiceTurns {
       audio.src = '/' + file + '.mp3?v=4';
       audio.play().catch(tryFallback);
     };
+    const showTextOnly = () => {
+      if (cancelled) return;
+      finish();
+      if (!this.cancelListening) this.status('অডিও চালানো যায়নি। সঠিক তথ্য উপরের বার্তায় দেখুন।', 'ready');
+    };
     const playFallback = () => {
       if (cancelled) return;
       const voice = clip === 'confirm' || !clip
@@ -111,10 +116,10 @@ class VoiceTurns {
         sentence.lang = voice.lang;
         sentence.rate = 0.93;
         sentence.onend = finish;
-        sentence.onerror = clip ? () => playFile() : finish;
+        sentence.onerror = clip ? () => playFile() : showTextOnly;
         engine.speak(sentence);
       } else if (clip) playFile();
-      else finish();
+      else showTextOnly();
     };
     const playGenerated = () => {
       if (!this.fetchTts || !spokenMessage) {

@@ -41,10 +41,6 @@ const voiceTurns = new VoiceTurns(
   },
 );
 
-function serialMessage(serial) {
-  return `আপনার সিরিয়াল ${number.format(serial)} নম্বর।`;
-}
-
 const recordedPrompts = new Map([
   ['শিশুর পুরো নাম বলবেন?', 'name'],
   ['বাচ্চার বয়স কত বছর বা কত মাস?', 'age'],
@@ -55,18 +51,18 @@ const recordedPrompts = new Map([
 ]);
 
 function readyAudio(reply) {
-  const {message, serial, call_id, route} = reply;
+  const {message, serial, call_id, route, reason} = reply;
+  if (reason === 'full' || serial) return recordedPrompts.get(message);
   if (route === 'announcement' || route === 'doctor' || route === 'ended') return demoAudio(reply);
   if (call_id && message.startsWith('হ্যালো।')) return demoAudio(reply);
-  if (serial && (message === serialMessage(serial) || message.startsWith('শুক্রবার') ||
-      (message.startsWith(serialMessage(serial)) && message.endsWith('সিরিয়াল আর সময় ঠিকমতো শুনতে পেরেছেন?')))) {
-    return demoAudio(reply);
-  }
   return recordedPrompts.get(message);
 }
 
 function demoAudio(reply) {
-  const {route, stage, message, serial, ended} = reply;
+  const {route, stage, message, serial, ended, reason} = reply;
+  // Speak the stored appointment and full-capacity result straight from the API.
+  if (reason === 'full') return null;
+  if (serial) return recordedPrompts.get(message) ?? null;
   if (route === 'announcement') return 'cancelled';
   if (route === 'doctor') return 'forward';
   if (route === 'ended') return 'ended';
@@ -75,12 +71,6 @@ function demoAudio(reply) {
   if (message.startsWith('কোনটা ঠিক করে বলবেন?')) return 'correct';
   if (message.startsWith('বয়সটা মাস বা বছরে')) return 'age';
   if (message.startsWith('সিরিয়াল বা সময় আবার বলব?')) return null;
-  if (serial) {
-    if (message.startsWith('শুক্রবার')) return `time-${serial}`;
-    if (message === serialMessage(serial)) return `serial-${serial}`;
-    if (message.includes('সময় বদলানোর জন্য')) return 'reschedule';
-    return `booking-${serial}`;
-  }
   if (message.startsWith('হ্যালো। এই নম্বর থেকে আগে')) return 'hello-returning';
   if (message.startsWith('হ্যালো।')) return 'hello';
   return stage;

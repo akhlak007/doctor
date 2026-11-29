@@ -1,6 +1,31 @@
 const SPEECH_PAUSE_MS = 1000;
 const BOOKED_REPLY_PAUSE_MS = 800;
 
+const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
+const BENGALI_NUMBERS = [
+  'শূন্য', 'এক', 'দুই', 'তিন', 'চার', 'পাঁচ', 'ছয়', 'সাত', 'আট', 'নয়',
+  'দশ', 'এগারো', 'বারো', 'তেরো', 'চৌদ্দ', 'পনেরো', 'ষোলো', 'সতেরো', 'আঠারো', 'উনিশ',
+  'বিশ', 'একুশ', 'বাইশ', 'তেইশ', 'চব্বিশ', 'পঁচিশ', 'ছাব্বিশ', 'সাতাশ', 'আটাশ', 'ঊনত্রিশ',
+  'ত্রিশ', 'একত্রিশ', 'বত্রিশ', 'তেত্রিশ', 'চৌত্রিশ', 'পঁয়ত্রিশ', 'ছত্রিশ', 'সাঁইত্রিশ', 'আটত্রিশ', 'ঊনচল্লিশ',
+  'চল্লিশ', 'একচল্লিশ', 'বিয়াল্লিশ', 'তেতাল্লিশ', 'চুয়াল্লিশ', 'পঁয়তাল্লিশ', 'ছেচল্লিশ', 'সাতচল্লিশ', 'আটচল্লিশ', 'ঊনপঞ্চাশ',
+  'পঞ্চাশ', 'একান্ন', 'বাহান্ন', 'তিপ্পান্ন', 'চুয়ান্ন', 'পঞ্চান্ন', 'ছাপ্পান্ন', 'সাতান্ন', 'আটান্ন', 'ঊনষাট', 'ষাট',
+];
+
+function spokenBookingMessage({message, serial}) {
+  if (!serial || !message) return message;
+  const numberWord = (digits) => {
+    const value = Number(digits.replace(/[০-৯]/g, (digit) => BENGALI_DIGITS.indexOf(digit)));
+    return BENGALI_NUMBERS[value] ?? digits;
+  };
+  return message
+    .replace(/^আপনার সিরিয়াল ([০-৯]+) নম্বর।/, (_, number) => `আপনার সিরিয়াল ${numberWord(number)} নম্বর।`)
+    .replace(/(^|। )শুক্রবার (সকাল|দুপুর|বিকেল) ([০-৯]+)(?: বেজে ([০-৯]+) মিনিটে|টায়) আসবেন।/,
+      (_, prefix, period, hour, minute) => {
+        const time = minute ? `${numberWord(hour)}টা বেজে ${numberWord(minute)} মিনিটে` : `${numberWord(hour)}টায়`;
+        return `${prefix}শুক্রবার ${period} ${time} আসবেন।`;
+      });
+}
+
 class VoiceTurns {
   constructor(send, status, transcript, fetchTts) {
     this.send = send;
@@ -26,6 +51,7 @@ class VoiceTurns {
     const clip = demoAudio(reply);
     const readyClip = readyAudio(reply);
     this.replyPause = reply.stage === 'booked' ? BOOKED_REPLY_PAUSE_MS : SPEECH_PAUSE_MS;
+    const spokenMessage = spokenBookingMessage(reply);
     const audio = this.audio;
     let cancelled = false;
     let sentence;
@@ -73,6 +99,11 @@ class VoiceTurns {
       audio.src = '/voice/' + file + '.mp3?v=4';
       audio.play().catch(tryFallback);
     };
+    const showTextOnly = () => {
+      if (cancelled) return;
+      finish();
+      if (!this.cancelListening) this.status('অডিও চালানো যায়নি। সঠিক তথ্য উপরের বার্তায় দেখুন।', 'ready');
+    };
     const playFallback = () => {
       if (cancelled) return;
       const voice = clip === 'confirm' || !clip
@@ -80,22 +111,22 @@ class VoiceTurns {
         : null;
       if (voice) {
         this.status('সঠিক তথ্য ডিভাইসের বাংলা কণ্ঠে পড়া হচ্ছে…', 'device');
-        sentence = new SpeechSynthesisUtterance(reply.message);
+        sentence = new SpeechSynthesisUtterance(spokenMessage);
         sentence.voice = voice;
         sentence.lang = voice.lang;
         sentence.rate = 0.93;
         sentence.onend = finish;
-        sentence.onerror = clip ? () => playFile() : finish;
+        sentence.onerror = clip ? () => playFile() : showTextOnly;
         engine.speak(sentence);
       } else if (clip) playFile();
-      else finish();
+      else showTextOnly();
     };
     const playGenerated = () => {
-      if (!this.fetchTts || !reply.message) {
+      if (!this.fetchTts || !spokenMessage) {
         playFallback();
         return;
       }
-      this.fetchTts(reply.message, controller.signal).then((url) => {
+      this.fetchTts(spokenMessage, controller.signal).then((url) => {
         if (cancelled) {
           if (url) URL.revokeObjectURL(url);
           return;
