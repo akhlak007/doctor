@@ -95,6 +95,23 @@ class ChamberTests(unittest.TestCase):
         self.assertIn('সকাল ৯ বেজে ৩০', self.say(call, 'what time again?')['message'])
         self.assertEqual(self.booking.dashboard(self.now)['count'], 1)
 
+    def test_spoken_acknowledgement_closes_call_without_rebooking(self):
+        replies = ('হ্যাঁ', 'জ্বি', 'জ্বি জ্বি জ্বি', 'হ্যাঁ শুনছি', 'হ্যাঁ পারছি', 'সি হ্যাঁ পারছি', 'জি শুনতে পাচ্ছি')
+        for index, reply in enumerate(replies, 1):
+            with self.subTest(reply=reply):
+                call = self.prepare(f'নমুনা {index}')
+                declined = self.say(call, 'না, না')
+                self.assertIn('কোনটা ঠিক করে বলবেন?', declined['message'])
+                self.assertNotIn('serial', declined)
+                self.assertEqual(self.say(call, 'জ্বি, জ্বি, জ্বি')['serial'], index)
+                self.assertIn('আবার বলব?', self.say(call, 'আচ্ছা')['message'])
+                self.assertIn(confirmation(index), self.say(call, 'অ্যাঁ?')['message'])
+                self.assertFalse(self.say(call, 'হ্যাঁ শুনতে পাচ্ছি না')['ended'])
+                result = self.say(call, reply)
+                self.assertTrue(result['ended'])
+                self.assertIn('ধন্যবাদ', result['message'])
+        self.assertEqual(self.booking.dashboard(self.now)['count'], len(replies))
+
     def test_incomplete_booking_and_correction(self):
         first_call = self.prepare('নাবিলা খান')
         self.booking.turn(self.now, first_call, 'hangup')

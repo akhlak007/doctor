@@ -325,6 +325,7 @@ export class Booking {
       call.ended = 1;
       return 'ধন্যবাদ। ভালো থাকবেন।';
     }
+    if (action === 'clarify_booking') return 'সিরিয়াল বা সময় আবার বলব? শুনতে পেলে বলুন, শুনেছি।';
     if (action === 'repeat_serial') {
       return `আপনার সিরিয়াল ${toBnDigits(serial)} নম্বর।`;
     }

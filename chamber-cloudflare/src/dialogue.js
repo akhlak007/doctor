@@ -47,7 +47,7 @@ const AGREEMENT =
   '|কোনো ভুল নেই|কোন ভুল নেই|কোনো সমস্যা নেই|ওটাই ঠিক|সব মিলে গেছে' +
   '|(?:shob |sob |ekdom )?(?:thik(?: (?:ache|ase|achhe))?|tik(?: (?:ache|ase))?)' +
   '|ok(?:ay)?|alright|correct|all correct|everything is correct|all good|no problem)';
-const ACKNOWLEDGEMENT = '(?:শুনেছি|বুঝেছি|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|got it|understood)';
+const ACKNOWLEDGEMENT = '(?:শুনেছি|শুনছি|বুঝেছি|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি|পারছি|পেরেছি|পাইছি|got it|understood)';
 const PROCEED = '(?:আগেরটাই রাখুন|সিরিয়াল দিন|বুক করে দিন|বুকিং করুন|book it|go ahead)';
 
 const NO = /(?:^|\s)(?:না|নাহ|নাঃ|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?|ঠিক নেই|ঠিক না|ঠিক হয়নি|ঠিক নাই|সঠিক না|not correct|not right|incorrect|not okay|not ok|(?:thik|tik) (?:na|nai|nei|hoyni)|bhul(?: hoise| hoyeche)?|vul(?: hoise| hoyeche)?)(?=$|\s)/;
@@ -62,13 +62,17 @@ function replyWords(text) {
 }
 
 function confirmationReply(stage, text, words) {
-  if (REPEAT.test(words)) return ['repeat', null];
+  if (REPEAT.test(words) || ['অ্যাঁ', 'অ্যা', 'হ্যাঁ বলুন', 'আবার', 'বলুন', 'কি', 'কী', 'huh'].includes(words)) {
+    return ['repeat', null];
+  }
   if (text.includes('?') || text.includes('？')) return ['unclear', null];
 
   const accepted = stage === 'booked'
     ? `${AGREEMENT}|${PROCEED}|${ACKNOWLEDGEMENT}`
     : `${AGREEMENT}|${PROCEED}`;
-  const fullYesRe = new RegExp(`^(?:${YES}|(?:${YES} )?(?:${accepted}))$`);
+  // Only allow speech-recognition fillers when a complete acknowledgement follows.
+  const prefix = stage === 'booked' ? `(?:(?:${YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*` : `(?:${YES} )*`;
+  const fullYesRe = new RegExp(`^(?:${prefix}${YES}|${prefix}(?:${accepted}))$`);
   if (fullYesRe.test(words)) return ['yes', null];
 
   const fields = new Set();
@@ -108,7 +112,8 @@ export function interpret(stage, rawText) {
     if (unsure && Boolean(asksTime) !== Boolean(asksSerial)) {
       return [asksTime ? 'repeat_time' : 'repeat_serial', null];
     }
-    return ['repeat', null];
+    if (intent === 'repeat' || intent === 'no' || unsure) return ['repeat', null];
+    return ['clarify_booking', null];
   }
 
   if (stage === 'confirm') {
