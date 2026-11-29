@@ -68,6 +68,33 @@ class ChamberTests(unittest.TestCase):
         sibling = self.prepare('সায়ান আক্তার')
         self.assertEqual(self.say(sibling, 'ঠিক আছে')['serial'], 2)
 
+    def test_confirmation_understands_bangla_banglish_and_english(self):
+        replies = ('hae', 'HAE!', 'হ্যাঁ, সব ঠিক আছে', 'জ্বী', 'ji, shob thik ase',
+                   'yes, all correct', 'হ্যাঁ, কোনো ভুল নেই', 'yes, book it')
+        for index, reply in enumerate(replies, start=1):
+            with self.subTest(reply=reply):
+                call = self.prepare(f'নমুনা রোগী {index}')
+                result = self.say(call, reply)
+                self.assertEqual(result['serial'], index)
+        self.assertEqual(self.booking.dashboard(self.now)['count'], len(replies))
+
+    def test_corrections_and_uncertainty_do_not_book(self):
+        call = self.prepare('স্বাগতা')
+        for reply in ('hae?', 'maybe', 'হুম', 'জি বুঝেছি', 'hae but not sure',
+                      'না', 'nope', 'thik nai', 'আবার বলবেন?', 'একটু দাঁড়ান'):
+            with self.subTest(reply=reply):
+                result = self.say(call, reply)
+                self.assertEqual(result['stage'], 'confirm')
+                self.assertNotIn('serial', result)
+        self.assertEqual(self.say(call, 'hae, kintu thikana bhul')['stage'], 'address')
+        self.assertEqual(self.say(call, 'ধানমন্ডি')['stage'], 'confirm')
+        self.assertEqual(self.say(call, 'yes but age is wrong')['stage'], 'age')
+        self.assertEqual(self.say(call, '১২')['stage'], 'confirm')
+        self.assertEqual(self.booking.dashboard(self.now)['count'], 0)
+        self.assertEqual(self.say(call, 'hae')['serial'], 1)
+        self.assertIn('সকাল ৯ বেজে ৩০', self.say(call, 'what time again?')['message'])
+        self.assertEqual(self.booking.dashboard(self.now)['count'], 1)
+
     def test_incomplete_booking_and_correction(self):
         first_call = self.prepare('নাবিলা খান')
         self.booking.turn(self.now, first_call, 'hangup')
@@ -152,6 +179,16 @@ class ChamberTests(unittest.TestCase):
         turn = post('/api/demo/turn', {'call_id': start['call_id'], 'text': 'মায়া',
                                       'demo_time': demo_time}, 'test-doctor')
         self.assertEqual(turn['stage'], 'age')
+        for answer, stage in (('১২', 'address'), ('mirpur', 'confirm')):
+            turn = post('/api/demo/turn', {'call_id': start['call_id'], 'text': answer,
+                                          'demo_time': demo_time}, 'test-doctor')
+            self.assertEqual(turn['stage'], stage)
+        turn = post('/api/demo/turn', {'call_id': start['call_id'], 'text': 'hae',
+                                      'demo_time': demo_time}, 'test-doctor')
+        self.assertEqual(turn['serial'], 1)
+        roster = post('/api/doctor', {'demo_time': demo_time}, 'test-doctor')
+        self.assertEqual(roster['appointments'][0]['serial'], turn['serial'])
+        self.assertEqual(roster['appointments'][0]['time'], turn['time'])
         post('/api/doctor', {'change': 'disable'}, 'test-doctor')
         route = post('/api/voice/start', {'phone': PHONE}, 'test-voice')
         self.assertEqual(route['destination'], 'test-destination')
