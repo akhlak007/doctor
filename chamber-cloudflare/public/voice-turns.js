@@ -1,4 +1,5 @@
-const SPEECH_PAUSE_MS = 1250;
+const SPEECH_PAUSE_MS = 1000;
+const BOOKED_REPLY_PAUSE_MS = 800;
 
 const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
 const BENGALI_NUMBERS = [
@@ -48,6 +49,8 @@ class VoiceTurns {
   speak(reply, active) {
     this.stop();
     const clip = demoAudio(reply);
+    const readyClip = readyAudio(reply);
+    this.replyPause = reply.stage === 'booked' ? BOOKED_REPLY_PAUSE_MS : SPEECH_PAUSE_MS;
     const spokenMessage = spokenBookingMessage(reply);
     const audio = this.audio;
     let cancelled = false;
@@ -83,12 +86,18 @@ class VoiceTurns {
       finish();
       if (!this.cancelListening) this.status('অডিও আবার শুনতে “এজেন্টের কথা শুনুন” চাপুন।', 'ready');
     };
-    const playFile = () => {
+    const playFile = (file = clip, onError = fail) => {
       if (cancelled) return;
       audio.onended = finish;
-      audio.onerror = fail;
-      audio.src = '/voice/' + clip + '.mp3?v=4';
-      audio.play().catch(fail);
+      let failed = false;
+      const tryFallback = () => {
+        if (cancelled || failed) return;
+        failed = true;
+        onError();
+      };
+      audio.onerror = tryFallback;
+      audio.src = '/' + file + '.mp3?v=4';
+      audio.play().catch(tryFallback);
     };
     const playFallback = () => {
       if (cancelled) return;
@@ -102,12 +111,16 @@ class VoiceTurns {
         sentence.lang = voice.lang;
         sentence.rate = 0.93;
         sentence.onend = finish;
-        sentence.onerror = clip ? playFile : finish;
+        sentence.onerror = clip ? () => playFile() : finish;
         engine.speak(sentence);
       } else if (clip) playFile();
       else finish();
     };
-    if (this.fetchTts && spokenMessage) {
+    const playGenerated = () => {
+      if (!this.fetchTts || !spokenMessage) {
+        playFallback();
+        return;
+      }
       this.fetchTts(spokenMessage, controller.signal).then((url) => {
         if (cancelled) {
           if (url) URL.revokeObjectURL(url);
@@ -125,7 +138,9 @@ class VoiceTurns {
       }).catch(() => {
         if (!cancelled) playFallback();
       });
-    } else playFallback();
+    };
+    if (readyClip) playFile(readyClip, playGenerated);
+    else playGenerated();
   }
 
   listen() {
@@ -140,6 +155,7 @@ class VoiceTurns {
       this.status('এই ব্রাউজারে কথার ইনপুট নেই। নিচে লিখে উত্তর দিন।', 'ready');
       return;
     }
+    const pause = this.replyPause ?? SPEECH_PAUSE_MS;
     const recognition = new Recognition();
     recognition.lang = 'bn-BD';
     recognition.continuous = true;
@@ -197,7 +213,7 @@ class VoiceTurns {
       this.transcript(latestText);
       if (latestText && !finishing) {
         if (parts.every((result) => result.isFinal)) {
-          timer = setTimeout(complete, SPEECH_PAUSE_MS);
+          timer = setTimeout(complete, pause);
         }
       }
     };
@@ -205,7 +221,7 @@ class VoiceTurns {
     recognition.onspeechend = () => {
       if (closed || finishing || !latestText) return;
       clearTimeout(timer);
-      timer = setTimeout(finishSpeech, SPEECH_PAUSE_MS);
+      timer = setTimeout(finishSpeech, pause);
     };
     const fallback = (text) => {
       this.cancelListening?.();
