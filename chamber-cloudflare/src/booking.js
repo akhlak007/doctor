@@ -96,19 +96,16 @@ export class Booking {
   async state(nowMs, clinicOverride = null) {
     const clinic = clinicOverride || clinicDate(nowMs);
     const control = await this.db
-      .prepare('SELECT enabled, generation FROM control WHERE id = 1')
-      .first();
-    const cancelledRow = await this.db
-      .prepare('SELECT 1 AS ok FROM cancelled WHERE clinic = ?')
-      .bind(clinic)
-      .first();
-    const countRow = await this.db
-      .prepare('SELECT COUNT(*) AS cnt FROM appointments WHERE clinic = ?')
-      .bind(clinic)
+      .prepare(
+        'SELECT enabled, generation, ' +
+        'EXISTS (SELECT 1 FROM cancelled WHERE clinic = ?) AS cancelled, ' +
+        '(SELECT COUNT(*) FROM appointments WHERE clinic = ?) AS count FROM control WHERE id = 1',
+      )
+      .bind(clinic, clinic)
       .first();
 
-    const cancelled = Boolean(cancelledRow);
-    const count = Number(countRow?.cnt ?? 0);
+    const cancelled = Boolean(control?.cancelled);
+    const count = Number(control?.count ?? 0);
     const [y, m, d] = clinic.split('-').map(Number);
     const startMs = Date.UTC(y, m - 1, d - 1, 19 - 6, 0, 0);
     const finishMs = Date.UTC(y, m - 1, d, 9 - 6, 30, 0);
@@ -243,7 +240,8 @@ export class Booking {
       [resolvedAction, resolvedValue] = interpreter(call.stage, value);
     }
 
-    const response = await this.advance(call, resolvedAction, resolvedValue);
+    const response = await this.advance(call, resolvedAction, resolvedValue, nowMs);
+    if (response?.route) return response;
     await this.db
       .prepare(
         'UPDATE calls SET stage = ?, name = ?, age = ?, address = ?, serial = ?, ended = ? WHERE id = ?',
@@ -272,7 +270,7 @@ export class Booking {
     return result;
   }
 
-  async advance(call, action, value) {
+  async advance(call, action, value, nowMs) {
     const stage = call.stage;
     if (action === 'silence') {
       return 'আপনি কি শুনতে পাচ্ছেন? ' + Booking.prompt(call);
@@ -310,7 +308,7 @@ export class Booking {
       call.address = null;
       call.stage = 'address';
     } else if (action === 'yes' && stage === 'confirm') {
-      await this.book(call);
+      return this.book(call, nowMs);
     } else if (action === 'no' && stage === 'confirm') {
       return 'কোনটা ঠিক করে বলবেন? নাম, বয়স, নাকি ঠিকানা?';
     } else {
@@ -370,40 +368,35 @@ export class Booking {
     call.address = matched ? matched.address : null;
   }
 
-  async book(call) {
+  async book(call, nowMs) {
     const key = nameKey(call.name);
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const existing = await this.db
-        .prepare(
-          'SELECT serial FROM appointments WHERE clinic = ? AND phone = ? AND name_key = ? AND age = ?',
-        )
-        .bind(call.clinic, call.phone, key, call.age)
-        .first();
-      if (existing) {
-        call.stage = 'booked';
-        call.serial = existing.serial;
-        return;
-      }
-      const nextRow = await this.db
-        .prepare('SELECT COALESCE(MAX(serial), 0) + 1 AS next_serial FROM appointments WHERE clinic = ?')
-        .bind(call.clinic)
-        .first();
-      const serial = Number(nextRow?.next_serial ?? 1);
-      try {
-        await this.db
-          .prepare(
-            'INSERT INTO appointments (clinic, serial, phone, name, name_key, age, address) ' +
-            'VALUES (?, ?, ?, ?, ?, ?, ?)',
-          )
-          .bind(call.clinic, serial, call.phone, call.name, key, call.age, call.address)
-          .run();
-        call.stage = 'booked';
-        call.serial = serial;
-        return;
-      } catch (err) {
-        if (!String(err).includes('UNIQUE')) throw err;
-      }
+    const [, { results }] = await this.db.batch([
+      this.db.prepare(
+        'INSERT INTO appointments (clinic, serial, phone, name, name_key, age, address) ' +
+        'SELECT ?, next.serial, ?, ?, ?, ?, ? FROM ' +
+        '(SELECT COALESCE(MAX(serial), 0) + 1 AS serial FROM appointments WHERE clinic = ?) AS next ' +
+        'WHERE next.serial <= ? ' +
+        'AND EXISTS (SELECT 1 FROM control WHERE id = 1 AND enabled = 1 AND generation = ?) ' +
+        'AND NOT EXISTS (SELECT 1 FROM cancelled WHERE clinic = ?) ' +
+        'AND EXISTS (SELECT 1 FROM calls WHERE id = ? AND ended = 0 AND stage = ?) ' +
+        'ON CONFLICT (clinic, phone, name_key, age) DO NOTHING',
+      ).bind(call.clinic, call.phone, call.name, key, call.age, call.address,
+        call.clinic, CAPACITY, call.generation, call.clinic, call.id, 'confirm'),
+      this.db.prepare(
+        'SELECT serial FROM appointments WHERE clinic = ? AND phone = ? AND name_key = ? AND age = ? ' +
+        'AND EXISTS (SELECT 1 FROM control WHERE id = 1 AND enabled = 1 AND generation = ?) ' +
+        'AND NOT EXISTS (SELECT 1 FROM cancelled WHERE clinic = ?)',
+      ).bind(call.clinic, call.phone, key, call.age, call.generation, call.clinic),
+    ]);
+    const appointment = results[0];
+    if (!appointment) {
+      const state = await this.state(nowMs, call.clinic);
+      if (state.generation !== call.generation) return Booking.routed('off');
+      if (state.mode !== 'open') return Booking.routed(state.mode);
+      return { route: 'ended', ended: true, message: 'কল শেষ হয়েছে।' };
     }
-    throw new Error('বুকিং সম্পন্ন করা যায়নি।');
+    call.stage = 'booked';
+    call.serial = appointment.serial;
+    return null;
   }
 }

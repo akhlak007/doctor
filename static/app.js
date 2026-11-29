@@ -45,6 +45,26 @@ function serialMessage(serial) {
   return `আপনার সিরিয়াল ${number.format(serial)} নম্বর।`;
 }
 
+const recordedPrompts = new Map([
+  ['শিশুর পুরো নাম বলবেন?', 'name'],
+  ['বাচ্চার বয়স কত বছর বা কত মাস?', 'age'],
+  ['বাচ্চার ঠিকানাটা বলবেন?', 'address'],
+  ['আগের কলের ঠিকানাটা রেখে বুকিং শেষ করব? চাইলে নতুন ঠিকানাও বলতে পারেন।', 'resume'],
+  ['কোনটা ঠিক করে বলবেন? নাম, বয়স, নাকি ঠিকানা?', 'correct'],
+  ['ধন্যবাদ। ভালো থাকবেন।', 'thanks'],
+]);
+
+function readyAudio(reply) {
+  const {message, serial, call_id, route} = reply;
+  if (route === 'announcement' || route === 'doctor' || route === 'ended') return demoAudio(reply);
+  if (call_id && message.startsWith('হ্যালো।')) return demoAudio(reply);
+  if (serial && (message === serialMessage(serial) || message.startsWith('শুক্রবার') ||
+      (message.startsWith(serialMessage(serial)) && message.endsWith('সিরিয়াল আর সময় ঠিকমতো শুনতে পেরেছেন?')))) {
+    return demoAudio(reply);
+  }
+  return recordedPrompts.get(message);
+}
+
 function demoAudio(reply) {
   const {route, stage, message, serial, ended} = reply;
   if (route === 'announcement') return 'cancelled';
@@ -206,8 +226,9 @@ async function sendTurn(text, action) {
   if (action === 'hangup') voiceTurns.close();
   const result = await api('demo/turn', {call_id: call.id, text, action});
   if (text) appendMessage(text, true);
+  const receivedSerial = result.serial && !lastReply?.serial;
   updateCall(result);
-  if (result.serial) render(await api('doctor'));
+  if (receivedSerial) render(await api('doctor'));
 }
 
 byId('say').addEventListener('submit', (event) => {
