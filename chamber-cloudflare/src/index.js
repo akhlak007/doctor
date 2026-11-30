@@ -13,12 +13,13 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
-function jsonReply(status, body) {
+function jsonReply(status, body, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       ...SECURITY_HEADERS,
+      ...headers,
     },
   });
 }
@@ -50,27 +51,12 @@ async function readBody(request) {
   return payload;
 }
 
-async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 async function synthesizeTts(text, env) {
   if (typeof text !== 'string' || !text.trim() || text.length > 500) {
     throw new Error('অডিও টেক্সটটি ঠিক নেই।');
   }
-  const voiceId = env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb';
+  const voiceId = env.ELEVENLABS_VOICE_ID || 'OHhJ32z5ulznaiTfV1cI';
   const modelId = env.ELEVENLABS_MODEL_ID || 'eleven_v3';
-  const cacheKey = await sha256Hex(`${voiceId}:${modelId}:${text}`);
-
-  const cached = await env.DB
-    .prepare('SELECT audio FROM tts_cache WHERE cache_key = ?')
-    .bind(cacheKey)
-    .first();
-  if (cached?.audio) {
-    return new Uint8Array(cached.audio);
-  }
-
   const apiKey = (env.ELEVENLABS_API_KEY || '').trim();
   if (!apiKey) return null;
 
@@ -88,15 +74,28 @@ async function synthesizeTts(text, env) {
     throw new Error('TTS_UPSTREAM_ERROR');
   }
 
-  const audioBytes = new Uint8Array(await response.arrayBuffer());
-  await env.DB
-    .prepare('INSERT OR IGNORE INTO tts_cache (cache_key, audio) VALUES (?, ?)')
-    .bind(cacheKey, audioBytes)
-    .run();
-  return audioBytes;
+  return response.arrayBuffer();
 }
 
 export default {
+  async scheduled(controller, env) {
+    // Deletion starts only after the clinic approves retention on this database.
+    if (env.RETENTION_ENABLED !== 'true') return;
+    const cutoff = (value) => {
+      const days = Number(value);
+      if (!Number.isSafeInteger(days) || days < 1) throw new Error('Invalid retention period');
+      return new Date(controller.scheduledTime + 6 * 3_600_000 - days * 86_400_000)
+        .toISOString().slice(0, 10);
+    };
+    const appointmentCutoff = cutoff(env.APPOINTMENT_RETENTION_DAYS);
+    const callCutoff = cutoff(env.CALL_RETENTION_DAYS);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM appointments WHERE clinic < ?').bind(appointmentCutoff),
+      env.DB.prepare('DELETE FROM cancelled WHERE clinic < ?').bind(appointmentCutoff),
+      env.DB.prepare('DELETE FROM calls WHERE clinic < ?').bind(callCutoff),
+    ]);
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -120,8 +119,24 @@ export default {
     }
 
     const isDemo = path.startsWith('/api/demo/');
-    const token = path.startsWith('/api/voice/') ? env.CHAMBER_VOICE_KEY : env.CHAMBER_DOCTOR_KEY;
-    if ((isDemo && !demo) || !isAuthorized(request, token)) {
+    const isVoice = path.startsWith('/api/voice/');
+    if ((isDemo && !demo) || (isVoice && demo)) {
+      return jsonReply(404, { error: 'পাতাটি পাওয়া যায়নি।' });
+    }
+    const token = isVoice ? env.CHAMBER_VOICE_KEY : env.CHAMBER_DOCTOR_KEY;
+    if (!demo && (!token || token.length < 24 ||
+        env.CHAMBER_DOCTOR_KEY === env.CHAMBER_VOICE_KEY)) {
+      return jsonReply(503, { error: 'সেবাটি এখন প্রস্তুত নয়।' });
+    }
+    const clientIp = request.headers.get('CF-Connecting-IP');
+    if (!isVoice && clientIp && env.DASHBOARD_RATE_LIMIT) {
+      const { success } = await env.DASHBOARD_RATE_LIMIT.limit({ key: clientIp });
+      if (!success) {
+        return jsonReply(429, { error: 'অনেকবার অনুরোধ করা হয়েছে। এক মিনিট পর চেষ্টা করুন।' },
+          { 'Retry-After': '60' });
+      }
+    }
+    if (!isAuthorized(request, token)) {
       return jsonReply(401, { error: 'অ্যাক্সেস কোডটি দেখুন।' });
     }
 
@@ -175,7 +190,7 @@ export default {
         }
       }
 
-      if (path.startsWith('/api/voice/') && result.route === 'doctor') {
+      if (isVoice && result.route === 'doctor') {
         result.destination = env.CHAMBER_DOCTOR_DESTINATION || null;
       }
       return jsonReply(200, result);

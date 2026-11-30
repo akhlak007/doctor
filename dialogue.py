@@ -49,9 +49,9 @@ ACKNOWLEDGEMENT = (
     r'(?:শুনেছি|শুনছি|বুঝেছি|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি'
     r'|পারছি|পেরেছি|পাইছি|got it|understood)'
 )
-PROCEED = r'(?:আগেরটাই রাখুন|সিরিয়াল দিন|বুক করে দিন|বুকিং করুন|book it|go ahead)'
+PROCEED = r'(?:আগেরটাই রাখুন|সিরি(?:য়|য়)াল (?:দিন|দেন|দিয়া দেন|দিয়ে দেন)|বুক (?:করে দিন|করেন|করুন)|বুকিং করুন|লিখে নেন|book it|go ahead)'
 NO = re.compile(
-    r'(?<!\S)(?:না|নাহ|নাঃ|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?'
+    r'(?<!\S)(?:না|নাহ|নাঃ|উঁহু|মিলে নাই|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?'
     r'|ঠিক নেই|ঠিক না|ঠিক হয়নি|ঠিক নাই|সঠিক না|not correct|not right|incorrect'
     r'|not okay|not ok|(?:thik|tik) (?:na|nai|nei|hoyni)|bhul(?: hoise| hoyeche)?|vul(?: hoise| hoyeche)?)(?!\S)'
 )
@@ -91,7 +91,7 @@ def confirmation_reply(stage, text, words):
         accepted += '|' + ACKNOWLEDGEMENT
     # Speech recognition sometimes transcribes the opening "জি" as "সি".
     # Treat it as a filler only when a complete acknowledgement follows.
-    prefix = rf'(?:(?:{YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*' if stage == 'booked' else rf'(?:{YES} )*'
+    prefix = rf'(?:(?:{YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*' if stage == 'booked' else rf'(?:(?:{YES}|আচ্ছা|হুম) )*'
     if re.fullmatch(rf'(?:{prefix}{YES}|{prefix}(?:{accepted}))', words):
         return 'yes', None
     fields = {match.lastgroup for match in FIELD.finditer(words)}
@@ -145,8 +145,16 @@ def interpret(stage, text):
     if stage == 'age':
         age = age_months(query)
         return ('age', age) if age is not None else ('unclear', None)
-    if stage in ('name', 'address', 'resume') and intent not in {'yes', 'no'}:
-        field = 'name' if stage == 'name' else 'address'
+    if stage == 'name':
+        name = re.sub(r'^(?:(?:হ্যালো|হ্যাল্লো|হেলো|hello|জি|জ্বি|আচ্ছা|হ্যাঁ|হুম)(?:[\s,।:]+|$))+',
+                      '', text, flags=re.IGNORECASE)
+        name = re.sub(r'^(?:(?:আমার বাচ্চার|আমার শিশুর|আমার ছেলের|আমার মেয়ের|বাচ্চার|শিশুর|ওর) )?'
+                      r'নাম(?: হচ্ছে| হলো)?\s*[:,-]?\s+', '', name)
+        request = r'(?:আমি )?(?:একটা )?সিরি(?:য়|য়|য)াল (?:নিতে চাই|নেব(?:ো)?|চাই|দিন|দেন)[।.!]?'
+        if not name or re.fullmatch(request, name) or intent in {'yes', 'no'}:
+            return 'repeat', None
+        return 'name', name
+    if stage in ('address', 'resume') and intent not in {'yes', 'no'}:
         prefixes = r'^(?:(?:আমার |বাচ্চার |শিশুর |ওর )?(?:নাম|ঠিকানা)(?: হচ্ছে| হলো)?\s*[:,-]?\s+|ওর বয়স )'
-        return field, re.sub(prefixes, '', text)
+        return 'address', re.sub(prefixes, '', text)
     return 'unclear', None

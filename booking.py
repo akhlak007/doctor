@@ -170,21 +170,13 @@ class Booking:
             state = self.state(db, now)
             if state['mode'] != 'open':
                 return self.routed(state['mode'])
-            previous = db.execute(
-                'SELECT 1 FROM calls WHERE clinic = ? AND phone = ? LIMIT 1',
-                (state['clinic'], phone),
-            ).fetchone()
             call_id = secrets.token_urlsafe(24)
             db.execute(
                 'INSERT INTO calls (id, clinic, phone, generation, stage) VALUES (?, ?, ?, ?, ?)',
                 (call_id, state['clinic'], phone, state['generation'], 'name'),
             )
-            intro = (
-                'হ্যালো। আপনি প্রফেসর ডাঃ প্রণব কান্তি মল্লিকের চেম্বারে সিরিয়ালের জন্য কল করেছেন। '
-                + ('এই নম্বর থেকে আগে কল এসেছিল। ' if previous else '')
-            )
             return dict(call_id=call_id, route='agent', stage='name',
-                        message=intro + 'যার জন্য সিরিয়াল নেবেন, তার পুরো নাম বলুন।')
+                        message='হ্যালো। শিশুর পুরো নাম বলবেন?')
 
     @staticmethod
     def prompt(call):
@@ -243,7 +235,7 @@ class Booking:
         if stage == 'booked':
             return self.after_booking(call, action)
         if action == 'clarify_confirmation' and stage == 'confirm':
-            return 'তথ্যগুলো ঠিক হলে বলুন বুক করে দিন। কোনোটা ভুল হলে বলুন কোনটা বদলাব।'
+            return 'ঠিক হলে বলুন, বুক করুন। ভুল হলে বলুন কোনটা।'
         if action == 'unclear':
             return 'কথাটা ঠিক বুঝতে পারিনি। ' + self.prompt(call)
         if action == 'repeat':

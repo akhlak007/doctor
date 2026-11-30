@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { Booking, slot } from '../src/booking.js';
+import { interpret } from '../src/dialogue.js';
+import worker from '../src/index.js';
+
+const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+const bookingTime = Date.parse('2026-12-03T19:00:00+06:00');
+const doctorKey = 'local-test-doctor-key-000000';
+const voiceKey = 'local-test-voice-key-0000000';
+
+function database(t) {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  sqlite.exec(schema);
+
+  function prepare(query, args = []) {
+    const stmt = sqlite.prepare(query);
+    return {
+      bind: (...values) => prepare(query, values),
+      first: async () => stmt.get(...args) ?? null,
+      all: async () => ({ results: stmt.all(...args) }),
+      run: async () => stmt.run(...args),
+      execute: () => /^SELECT /i.test(query) ? { results: stmt.all(...args) } : stmt.run(...args),
+    };
+  }
+
+  return {
+    sqlite, prepare,
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const results = statements.map((statement) => statement.execute());
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+}
+
+function request(path, token = doctorKey) {
+  return new Request('https://clinic.test' + path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'CF-Connecting-IP': '192.0.2.1' },
+    body: '{}',
+  });
+}
+
+test('dashboard and demo share the browser rate limit before checking the key', async () => {
+  let attempts = 0;
+  const env = {
+    DEMO_MODE: 'true', CHAMBER_DOCTOR_KEY: doctorKey,
+    DASHBOARD_RATE_LIMIT: { async limit({ key }) {
+      assert.equal(key, '192.0.2.1');
+      return { success: ++attempts < 2 };
+    } },
+  };
+  assert.equal((await worker.fetch(request('/api/doctor', 'wrong'), env)).status, 401);
+  const limited = await worker.fetch(request('/api/demo/start'), env);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '60');
+});
+
+test('voice and demo routes must run on separate Workers and production keys must be strong', async () => {
+  const config = { CHAMBER_DOCTOR_KEY: doctorKey, CHAMBER_VOICE_KEY: voiceKey };
+  assert.equal((await worker.fetch(request('/api/voice/start', voiceKey), { ...config, DEMO_MODE: 'true' })).status, 404);
+  assert.equal((await worker.fetch(request('/api/demo/start'), config)).status, 404);
+  assert.equal((await worker.fetch(request('/api/doctor', 'short'), { ...config, CHAMBER_DOCTOR_KEY: 'short' })).status, 503);
+  assert.equal((await worker.fetch(request('/api/doctor'), { ...config, CHAMBER_VOICE_KEY: doctorKey })).status, 503);
+});
+
+test('55 existing bookings and 6 parallel confirmations allocate only 5 distinct times', async (t) => {
+  const db = database(t);
+  const booking = new Booking(db);
+  const { clinic } = await booking.dashboard(bookingTime, 'enable');
+  const insert = db.sqlite.prepare('INSERT INTO appointments VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (let serial = 1; serial <= 55; serial++) {
+    insert.run(clinic, serial, '+8801700000010', 'নাম', 'নাম ' + serial, 24, 'ঢাকা');
+  }
+  const callIds = await Promise.all(Array.from({ length: 6 }, async (_, i) => {
+    const { call_id } = await booking.start(bookingTime, '0170000000' + (i + 1));
+    await booking.turn(bookingTime, call_id, 'name', 'মায়া ' + i);
+    await booking.turn(bookingTime, call_id, 'age', 24);
+    await booking.turn(bookingTime, call_id, 'address', 'ঢাকা');
+    return call_id;
+  }));
+  const replies = await Promise.all(callIds.map((id) => booking.turn(bookingTime, id, 'yes')));
+  const confirmed = replies.filter((reply) => reply.serial).sort((a, b) => a.serial - b.serial);
+  assert.deepEqual(confirmed.map((reply) => reply.serial), [56, 57, 58, 59, 60]);
+  assert.deepEqual(confirmed.map((reply) => reply.time), ['বিকেল ৩:৫৫', 'বিকেল ৪:০২', 'বিকেল ৪:০৯', 'বিকেল ৪:১৬', 'বিকেল ৪:২৩']);
+  assert.ok(confirmed.every((reply) => reply.time === slot(reply.serial)));
+  const unbooked = replies.find((reply) => !reply.serial);
+  assert.equal(unbooked.reason, 'full');
+  assert.equal(unbooked.time, undefined);
+  assert.doesNotMatch(unbooked.message, /আসবেন/);
+  assert.equal((await booking.dashboard(bookingTime)).count, 60);
+});
+
+test('unambiguous Bengali replies advance and vague replies cannot confirm a booking', () => {
+  const expected = new Map([
+    ['আচ্ছা', 'clarify_confirmation'], ['হুম', 'clarify_confirmation'],
+    ['জি না', 'no'], ['উঁহু', 'no'], ['হ্যাঁ কিন্তু নামটা ভুল', 'correct'],
+    ['হুম, বুক করুন', 'yes'], ['জি, সিরিয়াল দিয়া দেন', 'yes'],
+  ]);
+  for (const [words, action] of expected) assert.equal(interpret('confirm', words)[0], action, words);
+});
+
+test('retention requires explicit activation and keeps records on the cutoff date', async (t) => {
+  const db = database(t);
+  const insert = db.sqlite.prepare('INSERT INTO calls (id, clinic, phone, generation, stage) VALUES (?, ?, ?, 0, ?)');
+  insert.run('old', '2026-11-19', '+8801700000001', 'name');
+  insert.run('keep', '2026-11-20', '+8801700000002', 'name');
+  const env = { DB: db, CALL_RETENTION_DAYS: '14', APPOINTMENT_RETENTION_DAYS: '56' };
+  const event = { scheduledTime: Date.parse('2026-12-03T20:00:00Z') };
+  await worker.scheduled(event, env);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS count FROM calls').get().count, 2);
+  await worker.scheduled(event, { ...env, RETENTION_ENABLED: 'true' });
+  assert.deepEqual(db.sqlite.prepare('SELECT id FROM calls').all().map((row) => row.id), ['keep']);
+});
+
+test('demo speech uses the Bengali voice without writing personal audio to D1', async (t) => {
+  const tts = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.match(url, /OHhJ32z5ulznaiTfV1cI$/);
+    assert.equal(JSON.parse(options.body).text, 'নাম নমুনা।');
+    return new Response(new Uint8Array([1, 2, 3]));
+  });
+  const speech = new Request('https://clinic.test/api/demo/tts', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + doctorKey },
+    body: JSON.stringify({ text: 'নাম নমুনা।' }),
+  });
+  const response = await worker.fetch(speech, {
+    DEMO_MODE: 'true', CHAMBER_DOCTOR_KEY: doctorKey, ELEVENLABS_API_KEY: 'test-only',
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array([1, 2, 3]));
+  assert.equal(tts.mock.callCount(), 1);
+});
