@@ -235,7 +235,7 @@ class Booking:
         if stage == 'booked':
             return self.after_booking(call, action)
         if action == 'clarify_confirmation' and stage == 'confirm':
-            return 'তথ্যগুলো ঠিক হলে বলুন বুক করে দিন। কোনোটা ভুল হলে বলুন কোনটা বদলাব।'
+            return 'ঠিক হলে বলুন, বুক করুন। ভুল হলে বলুন কোনটা।'
         if action == 'unclear':
             return 'কথাটা ঠিক বুঝতে পারিনি। ' + self.prompt(call)
         if action == 'repeat':

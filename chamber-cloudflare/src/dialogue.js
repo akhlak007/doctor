@@ -48,9 +48,9 @@ const AGREEMENT =
   '|(?:shob |sob |ekdom )?(?:thik(?: (?:ache|ase|achhe))?|tik(?: (?:ache|ase))?)' +
   '|ok(?:ay)?|alright|correct|all correct|everything is correct|all good|no problem)';
 const ACKNOWLEDGEMENT = '(?:শুনেছি|শুনছি|বুঝেছি|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি|পারছি|পেরেছি|পাইছি|got it|understood)';
-const PROCEED = '(?:আগেরটাই রাখুন|সিরিয়াল দিন|বুক করে দিন|বুকিং করুন|book it|go ahead)';
+const PROCEED = '(?:আগেরটাই রাখুন|সিরি(?:য়|য়)াল (?:দিন|দেন|দিয়া দেন|দিয়ে দেন)|বুক (?:করে দিন|করেন|করুন)|বুকিং করুন|লিখে নেন|book it|go ahead)';
 
-const NO = /(?:^|\s)(?:না|নাহ|নাঃ|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?|ঠিক নেই|ঠিক না|ঠিক হয়নি|ঠিক নাই|সঠিক না|not correct|not right|incorrect|not okay|not ok|(?:thik|tik) (?:na|nai|nei|hoyni)|bhul(?: hoise| hoyeche)?|vul(?: hoise| hoyeche)?)(?=$|\s)/;
+const NO = /(?:^|\s)(?:না|নাহ|নাঃ|উঁহু|মিলে নাই|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?|ঠিক নেই|ঠিক না|ঠিক হয়নি|ঠিক নাই|সঠিক না|not correct|not right|incorrect|not okay|not ok|(?:thik|tik) (?:na|nai|nei|hoyni)|bhul(?: hoise| hoyeche)?|vul(?: hoise| hoyeche)?)(?=$|\s)/;
 const DOUBT = /(?:^|\s)(?:কিন্তু|তবে|হয়তো|মনে হয়|নিশ্চিত না|নিশ্চিত নই|হতে পারে|দেখি|একটু দাঁড়ান|but|maybe|probably|not sure|i think|wait|kintu|tobe|hoyto|mone hoy|sure na)(?=$|\s)/;
 const FIELD = /(?:^|\s)(?:(?<name>নাম(?:টা|টি)?|name|naam|nam)|(?<age>বয়স(?:টা|টি)?|বয়স(?:টা|টি)?|age|boyos|boyosh|boyesh)|(?<address>ঠিকানা(?:টা|টি)?|address|thikana|thikanaa|tikana))(?=$|\s)/g;
 const EDIT = /ভুল|বদল|ঠিক কর|সংশোধন|সঠিক করা|বলেছিলাম|হবে|(?:^|\s)(?:wrong|change|correct|fix|update|correction|bhul|vul|bodlao|bodlan|shodhon|hobe)(?=$|\s)/;
@@ -71,7 +71,7 @@ function confirmationReply(stage, text, words) {
     ? `${AGREEMENT}|${PROCEED}|${ACKNOWLEDGEMENT}`
     : `${AGREEMENT}|${PROCEED}`;
   // Only allow speech-recognition fillers when a complete acknowledgement follows.
-  const prefix = stage === 'booked' ? `(?:(?:${YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*` : `(?:${YES} )*`;
+  const prefix = stage === 'booked' ? `(?:(?:${YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*` : `(?:(?:${YES}|আচ্ছা|হুম) )*`;
   const fullYesRe = new RegExp(`^(?:${prefix}${YES}|${prefix}(?:${accepted}))$`);
   if (fullYesRe.test(words)) return ['yes', null];
 

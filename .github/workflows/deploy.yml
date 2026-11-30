@@ -16,6 +16,9 @@ jobs:
       - name: Install dependencies
         working-directory: chamber-cloudflare
         run: npm ci
+      - name: Test Worker
+        working-directory: chamber-cloudflare
+        run: npm test
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:

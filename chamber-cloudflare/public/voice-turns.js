@@ -21,7 +21,9 @@ function spokenBookingMessage({message, serial}) {
     .replace(/^আপনার সিরিয়াল ([০-৯]+) নম্বর।/, (_, number) => `আপনার সিরিয়াল ${numberWord(number)} নম্বর।`)
     .replace(/(^|। )শুক্রবার (সকাল|দুপুর|বিকেল) ([০-৯]+)(?: বেজে ([০-৯]+) মিনিটে|টায়) আসবেন।/,
       (_, prefix, period, hour, minute) => {
-        const time = minute ? `${numberWord(hour)}টা বেজে ${numberWord(minute)} মিনিটে` : `${numberWord(hour)}টায়`;
+        let time = `${numberWord(hour)}টায়`;
+        if (minute === '৩০') time = `সাড়ে ${numberWord(hour)}টায়`;
+        else if (minute) time = `${numberWord(hour)}টা বেজে ${numberWord(minute)} মিনিটে`;
         return `${prefix}শুক্রবার ${period} ${time} আসবেন।`;
       });
 }

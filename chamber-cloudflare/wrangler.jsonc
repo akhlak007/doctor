@@ -9,9 +9,20 @@
   },
   "vars": {
     "DEMO_MODE": "true",
-    "ELEVENLABS_VOICE_ID": "JBFqnCBsd6RMkjVDRZzb",
-    "ELEVENLABS_MODEL_ID": "eleven_v3"
+    "ELEVENLABS_VOICE_ID": "OHhJ32z5ulznaiTfV1cI",
+    "ELEVENLABS_MODEL_ID": "eleven_v3",
+    "RETENTION_ENABLED": "false",
+    "APPOINTMENT_RETENTION_DAYS": "56",
+    "CALL_RETENTION_DAYS": "14"
   },
+  "triggers": { "crons": ["0 20 * * *"] },
+  "ratelimits": [
+    {
+      "name": "DASHBOARD_RATE_LIMIT",
+      "namespace_id": "702601",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
