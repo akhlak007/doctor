@@ -145,8 +145,16 @@ def interpret(stage, text):
     if stage == 'age':
         age = age_months(query)
         return ('age', age) if age is not None else ('unclear', None)
-    if stage in ('name', 'address', 'resume') and intent not in {'yes', 'no'}:
-        field = 'name' if stage == 'name' else 'address'
+    if stage == 'name':
+        name = re.sub(r'^(?:(?:হ্যালো|হ্যাল্লো|হেলো|hello|জি|জ্বি|আচ্ছা|হ্যাঁ|হুম)(?:[\s,।:]+|$))+',
+                      '', text, flags=re.IGNORECASE)
+        name = re.sub(r'^(?:(?:আমার বাচ্চার|আমার শিশুর|আমার ছেলের|আমার মেয়ের|বাচ্চার|শিশুর|ওর) )?'
+                      r'নাম(?: হচ্ছে| হলো)?\s*[:,-]?\s+', '', name)
+        request = r'(?:আমি )?(?:একটা )?সিরি(?:য়|য়|য)াল (?:নিতে চাই|নেব(?:ো)?|চাই|দিন|দেন)[।.!]?'
+        if not name or re.fullmatch(request, name) or intent in {'yes', 'no'}:
+            return 'repeat', None
+        return 'name', name
+    if stage in ('address', 'resume') and intent not in {'yes', 'no'}:
         prefixes = r'^(?:(?:আমার |বাচ্চার |শিশুর |ওর )?(?:নাম|ঠিকানা)(?: হচ্ছে| হলো)?\s*[:,-]?\s+|ওর বয়স )'
-        return field, re.sub(prefixes, '', text)
+        return 'address', re.sub(prefixes, '', text)
     return 'unclear', None

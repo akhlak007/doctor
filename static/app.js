@@ -42,6 +42,7 @@ const voiceTurns = new VoiceTurns(
 );
 
 const recordedPrompts = new Map([
+  ['হ্যালো। শিশুর পুরো নাম বলবেন?', 'hello-short'],
   ['শিশুর পুরো নাম বলবেন?', 'name'],
   ['বাচ্চার বয়স কত বছর বা কত মাস?', 'age'],
   ['বাচ্চার ঠিকানাটা বলবেন?', 'address'],
@@ -51,10 +52,9 @@ const recordedPrompts = new Map([
 ]);
 
 function readyAudio(reply) {
-  const {message, serial, call_id, route, reason} = reply;
+  const {message, serial, route, reason} = reply;
   if (reason === 'full' || serial) return recordedPrompts.get(message);
   if (route === 'announcement' || route === 'doctor' || route === 'ended') return demoAudio(reply);
-  if (call_id && message.startsWith('হ্যালো।')) return demoAudio(reply);
   return recordedPrompts.get(message);
 }
 
@@ -71,8 +71,7 @@ function demoAudio(reply) {
   if (message.startsWith('কোনটা ঠিক করে বলবেন?')) return 'correct';
   if (message.startsWith('বয়সটা মাস বা বছরে')) return 'age';
   if (message.startsWith('সিরিয়াল বা সময় আবার বলব?')) return null;
-  if (message.startsWith('হ্যালো। এই নম্বর থেকে আগে')) return 'hello-returning';
-  if (message.startsWith('হ্যালো।')) return 'hello';
+  if (recordedPrompts.has(message)) return recordedPrompts.get(message);
   return stage;
 }
 
@@ -160,7 +159,7 @@ function updateCall(result) {
   };
   byId('call-actions').hidden = !call;
   byId('play').hidden = false;
-  if (call) voiceTurns.speak(result, true);
+  if (call) voiceTurns.speak(result, true, Boolean(result.call_id && byId('voice-from-start').checked));
   else {
     voiceTurns.close();
     if (result.route !== 'ended') voiceTurns.speak(result, false);

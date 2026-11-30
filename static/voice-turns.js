@@ -46,7 +46,7 @@ class VoiceTurns {
     this.stop();
   }
 
-  speak(reply, active) {
+  speak(reply, active, listenDuringGreeting = false) {
     this.stop();
     const clip = demoAudio(reply);
     const readyClip = readyAudio(reply);
@@ -78,6 +78,8 @@ class VoiceTurns {
       if (cancelled) return;
       clearAudioHandlers();
       if (!active) this.status('');
+      else if (this.afterGreeting) this.afterGreeting();
+      else if (this.cancelListening) this.status('শুনছি…', 'listening');
       else if (this.autoListen) this.listen();
       else this.status('এবার আপনার পালা। সময় নিয়ে বলুন বা লিখুন।', 'ready');
     };
@@ -144,16 +146,17 @@ class VoiceTurns {
         if (!cancelled) playFallback();
       });
     };
+    if (listenDuringGreeting) this.listen({duringGreeting: true});
     if (readyClip) playFile(readyClip, playGenerated);
     else playGenerated();
   }
 
-  listen() {
+  listen({duringGreeting = false} = {}) {
     if (this.cancelListening) {
       this.stopAndSend?.();
       return;
     }
-    this.stop();
+    if (!duringGreeting) this.stop();
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
       this.autoListen = false;
@@ -183,6 +186,7 @@ class VoiceTurns {
       clearTimeout(timer);
       this.cancelListening = undefined;
       this.stopAndSend = undefined;
+      this.afterGreeting = undefined;
       if (listening) {
         listening = false;
         try { recognition.abort(); } catch {}
@@ -207,7 +211,7 @@ class VoiceTurns {
     };
     this.stopAndSend = finishSpeech;
     recognition.onstart = () => {
-      if (!closed) this.status('শুনছি… স্বাভাবিক আওয়াজে কথা বলুন।', 'listening');
+      if (!closed && !this.cancelAudio) this.status('শুনছি…', 'listening');
     };
     recognition.onresult = ({results}) => {
       if (closed) return;
@@ -222,7 +226,14 @@ class VoiceTurns {
         }
       }
     };
-    recognition.onspeechstart = () => clearTimeout(timer);
+    recognition.onspeechstart = () => {
+      if (closed) return;
+      clearTimeout(timer);
+      if (duringGreeting && stream && this.cancelAudio) {
+        this.cancelAudio();
+        this.status('শুনছি…', 'listening');
+      }
+    };
     recognition.onspeechend = () => {
       if (closed || finishing || !latestText) return;
       clearTimeout(timer);
@@ -262,6 +273,11 @@ class VoiceTurns {
     };
     const start = () => {
       if (closed) return;
+      if (duringGreeting && this.cancelAudio && !stream) {
+        this.afterGreeting = start;
+        return;
+      }
+      this.afterGreeting = undefined;
       try {
         const track = stream?.getAudioTracks()[0];
         if (track?.readyState === 'live') recognition.start(track);
@@ -277,7 +293,7 @@ class VoiceTurns {
       }
     };
     this.autoListen = true;
-    this.status('মাইক্রোফোন প্রস্তুত হচ্ছে…', 'listening');
+    if (!duringGreeting) this.status('মাইক্রোফোন প্রস্তুত হচ্ছে…', 'listening');
     // Chromium supports selecting a processed MediaStreamTrack in SpeechRecognition.
     const chromium = Number(navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/)?.[1]);
     if (chromium >= 135 && navigator.mediaDevices?.getUserMedia) {

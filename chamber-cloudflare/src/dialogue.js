@@ -141,13 +141,19 @@ export function interpret(stage, rawText) {
     return age !== null ? ['age', age] : ['unclear', null];
   }
 
-  if ((stage === 'name' || stage === 'address' || stage === 'resume') && intent !== 'yes' && intent !== 'no') {
-    const outField = stage === 'name' ? 'name' : 'address';
+  if (stage === 'name') {
+    const name = text.replace(/^(?:(?:হ্যালো|হ্যাল্লো|হেলো|hello|জি|জ্বি|আচ্ছা|হ্যাঁ|হুম)(?:[\s,।:]+|$))+/iu, '')
+      .replace(/^(?:(?:আমার বাচ্চার|আমার শিশুর|আমার ছেলের|আমার মেয়ের|বাচ্চার|শিশুর|ওর) )?নাম(?: হচ্ছে| হলো)?\s*[:,-]?\s+/u, '');
+    const request = /^(?:আমি )?(?:একটা )?সিরি(?:য়|য়|য)াল (?:নিতে চাই|নেব(?:ো)?|চাই|দিন|দেন)[।.!]?$/u;
+    return !name || request.test(name) || intent === 'yes' || intent === 'no'
+      ? ['repeat', null] : ['name', name];
+  }
+  if ((stage === 'address' || stage === 'resume') && intent !== 'yes' && intent !== 'no') {
     const stripped = text.replace(
       /^(?:(?:আমার |বাচ্চার |শিশুর |ওর )?(?:নাম|ঠিকানা)(?: হচ্ছে| হলো)?\s*[:,-]?\s+|ওর বয়স )/,
       '',
     );
-    return [outField, stripped];
+    return ['address', stripped];
   }
 
   return ['unclear', null];

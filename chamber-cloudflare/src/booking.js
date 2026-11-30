@@ -176,26 +176,17 @@ export class Booking {
     const state = await this.state(nowMs);
     if (state.mode !== 'open') return Booking.routed(state.mode);
 
-    const previous = await this.db
-      .prepare('SELECT 1 AS ok FROM calls WHERE clinic = ? AND phone = ? LIMIT 1')
-      .bind(state.clinic, phone)
-      .first();
-
     const callId = randomCallId();
     await this.db
       .prepare('INSERT INTO calls (id, clinic, phone, generation, stage) VALUES (?, ?, ?, ?, ?)')
       .bind(callId, state.clinic, phone, state.generation, 'name')
       .run();
 
-    const intro =
-      'হ্যালো। আপনি প্রফেসর ডাঃ প্রণব কান্তি মল্লিকের চেম্বারে সিরিয়ালের জন্য কল করেছেন। ' +
-      (previous ? 'এই নম্বর থেকে আগে কল এসেছিল। ' : '');
-
     return {
       call_id: callId,
       route: 'agent',
       stage: 'name',
-      message: intro + 'যার জন্য সিরিয়াল নেবেন, তার পুরো নাম বলুন।',
+      message: 'হ্যালো। শিশুর পুরো নাম বলবেন?',
     };
   }
 
