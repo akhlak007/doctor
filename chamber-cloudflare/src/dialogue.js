@@ -15,6 +15,10 @@ const NUMBERS = {
   'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাশ': 27, 'আটাশ': 28, 'ঊনত্রিশ': 29, 'ত্রিশ': 30,
 };
 
+export function validAgeMonths(months) {
+  return Number.isInteger(months) && months >= 0 && months <= 120 * 12;
+}
+
 export function ageMonths(rawText) {
   let text = toEnDigits(rawText.normalize('NFC')).toLowerCase()
     .replace(/[।,!]+/g, ' ').trim()
@@ -25,6 +29,13 @@ export function ageMonths(rawText) {
   const amount = (phrase) => {
     const half = phrase.startsWith('সাড়ে ');
     const value = half ? phrase.slice('সাড়ে '.length) : phrase;
+    // Speech recognition can produce both the spoken number and its digits.
+    const echo = /^(\S+) (\d{1,3})$/.exec(value);
+    if (echo) {
+      const [, word, digits] = echo;
+      const spoken = word === 'বাই' ? NUMBERS['বাইশ'] : NUMBERS[word];
+      if (!half && spoken === Number(digits)) return spoken;
+    }
     const parsed = /^\d{1,3}(?:\.5)?$/.test(value) ? Number(value) : (Object.hasOwn(NUMBERS, value) ? NUMBERS[value] : NaN);
     return Number.isFinite(parsed) ? parsed + (half ? 0.5 : 0) : NaN;
   };
@@ -33,7 +44,7 @@ export function ageMonths(rawText) {
   const months = parts && (parts.years || parts.months)
     ? (parts.years ? amount(parts.years) * 12 : 0) + (parts.months ? amount(parts.months) : 0)
     : amount(text) * 12;
-  return Number.isInteger(months) && months >= 0 && months <= 216 ? months : null;
+  return validAgeMonths(months) ? months : null;
 }
 
 const YES = '(?:হ্যাঁ|হ্যা|হাঁ|হা|জি|জ্বি|জী|জ্বী|yes|yep|yeah|yup|hae|ha+a+n?|han|hya|hy[aá]n|ji|jii|jee|jwi)';
