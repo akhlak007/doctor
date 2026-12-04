@@ -176,7 +176,7 @@ class Booking:
                 (call_id, state['clinic'], phone, state['generation'], 'name'),
             )
             return dict(call_id=call_id, route='agent', stage='name',
-                        message='হ্যালো। শিশুর পুরো নাম বলবেন?')
+                        message='হ্যালো। আপনি সিরিয়াল নেওয়ার জন্য কল করেছেন। আপনার বাচ্চার পুরো নাম বলবেন?')
 
     @staticmethod
     def prompt(call):
@@ -191,7 +191,7 @@ class Booking:
             return 'আগের কলের ঠিকানাটা রেখে বুকিং শেষ করব? চাইলে নতুন ঠিকানাও বলতে পারেন।'
         if stage == 'confirm':
             label = age_label(call['age'])
-            return f"নাম {call['name']}। বয়স {label}। ঠিকানা {call['address']}। তথ্যগুলো ঠিক আছে?"
+            return f"নাম {call['name']}। বয়স {label}। ঠিকানা {call['address']}। ঠিক বলেছি?"
         return confirmation(call['serial']) + ' সিরিয়াল আর সময় ঠিকমতো শুনতে পেরেছেন?'
 
     def turn(self, now, call_id, action, value=None, interpreter=None):
@@ -237,6 +237,8 @@ class Booking:
         if action == 'clarify_confirmation' and stage == 'confirm':
             return 'ঠিক হলে বলুন, বুক করুন। ভুল হলে বলুন কোনটা।'
         if action == 'unclear':
+            if stage == 'age':
+                return 'বয়সটা ঠিক শুনতে পাইনি। কত বছর বা কত মাস বলবেন?'
             return 'কথাটা ঠিক বুঝতে পারিনি। ' + self.prompt(call)
         if action == 'repeat':
             return None
@@ -249,7 +251,7 @@ class Booking:
             call.update(name=clean_field(value, 100), stage='age')
         elif action == 'age' and stage == 'age':
             if type(value) is not int or not 0 <= value <= 216:
-                return 'বয়সটা মাস বা বছরে আরেকবার বলবেন?'
+                return 'বয়সটা ঠিক শুনতে পাইনি। কত বছর বা কত মাস বলবেন?'
             call['age'] = value
             self.check_identity(db, call)
         elif action == 'address' and stage in ('address', 'resume'):

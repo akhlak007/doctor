@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { Booking, slot } from '../src/booking.js';
 import { interpret } from '../src/dialogue.js';
 import worker from '../src/index.js';
@@ -125,7 +126,7 @@ test('retention requires explicit activation and keeps records on the cutoff dat
 
 test('demo speech uses the Bengali voice without writing personal audio to D1', async (t) => {
   const tts = t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.match(url, /OHhJ32z5ulznaiTfV1cI$/);
+    assert.match(url, /OHhJ32z5ulznaiTfV1cI\/stream$/);
     assert.equal(JSON.parse(options.body).text, 'নাম নমুনা।');
     return new Response(new Uint8Array([1, 2, 3]));
   });
@@ -140,4 +141,81 @@ test('demo speech uses the Bengali voice without writing personal audio to D1', 
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array([1, 2, 3]));
   assert.equal(tts.mock.callCount(), 1);
+});
+
+test('spoken age, readback, confirmation and replay keep the same spoken booking', async (t) => {
+  const booking = new Booking(database(t));
+  await booking.dashboard(bookingTime, 'enable');
+  const start = await booking.start(bookingTime, '01700000003');
+  const say = (text) => booking.turn(bookingTime, start.call_id, 'utterance', text, interpret);
+  assert.match(start.message, /^হ্যালো। আপনি সিরিয়াল নেওয়ার জন্য কল করেছেন।/);
+
+  for (const [text, months] of [
+    ['জি, ওর বয়স সাড়ে তিন বছর', 42],
+    ['আমার বাচ্চার বয়স তিন', 36],
+    ['বয়স ১৮ মাস', 18],
+    ['দুই বছর ছয় মাস', 30],
+    ['দেড় বছর', 18],
+    ['দুই বছর না তিন বছর', null],
+    ['১২ বা ১৩ মাস', null],
+  ]) {
+    assert.deepEqual(interpret('age', text), months === null ? ['unclear', null] : ['age', months], text);
+  }
+
+  await say('আমার বাচ্চার নাম মায়া');
+  const tryAge = await say('তিন না চার');
+  assert.equal(tryAge.stage, 'age');
+  assert.match(tryAge.message, /কত বছর বা কত মাস/);
+  assert.equal((await say('সাড়ে তিন বছর')).stage, 'address');
+  const readback = await say('ঠিকানা মিরপুর');
+  assert.equal(readback.stage, 'confirm');
+  assert.equal(readback.message, 'নাম মায়া। বয়স ৩ বছর ৬ মাস। ঠিকানা মিরপুর। ঠিক বলেছি?');
+  const result = await say('কোনো ভুল নাই');
+  assert.equal(result.serial, 1);
+  assert.match(result.message, /আপনার সিরিয়াল ১ নম্বর। শুক্রবার সকাল ৯ বেজে ৩০ মিনিটে আসবেন।/);
+  assert.equal((await say('অ্যাঁ?')).message, result.message);
+  assert.equal((await say('জি, বুঝছি')).ended, true);
+});
+
+test('readback and booking play their exact audio and never fall back to the screen clip', async () => {
+  const clientCode = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const voiceCode = readFileSync(new URL('../public/voice-turns.js', import.meta.url), 'utf8');
+  const played = [];
+  const spoken = [];
+  const requested = [];
+  const context = {
+    AbortController, URL, setTimeout, clearTimeout,
+    Audio: class {
+      play() { played.push(this.src); return Promise.resolve(); }
+      pause() {}
+    },
+    SpeechSynthesisUtterance: class {
+      constructor(text) { this.text = text; }
+    },
+    window: {
+      speechSynthesis: {
+        getVoices: () => [{ lang: 'bn-BD' }],
+        cancel() {},
+        speak(sentence) { spoken.push(sentence.text); sentence.onend(); },
+      },
+    },
+  };
+  const voice = runInNewContext(`${voiceCode}
+    ${clientCode.slice(clientCode.indexOf('const recordedPrompts'), clientCode.indexOf('function simulatedThursday'))}
+    new VoiceTurns(() => {}, () => {}, () => {}, async (text) => {
+      requested.push(text);
+      return text.startsWith('নাম') ? 'blob:readback' : null;
+    });`, { ...context, requested });
+  const readback = 'নাম মায়া। বয়স ৩ বছর। ঠিকানা মিরপুর। ঠিক বলেছি?';
+  voice.speak({ route: 'agent', stage: 'confirm', message: readback }, true);
+  await new Promise(setImmediate);
+  assert.deepEqual(played, ['blob:readback']);
+  voice.audio.onended();
+
+  const booked = 'আপনার সিরিয়াল ১ নম্বর। শুক্রবার সকাল ৯ বেজে ৩০ মিনিটে আসবেন।';
+  voice.speak({ route: 'agent', stage: 'booked', serial: 1, message: booked }, true);
+  await new Promise(setImmediate);
+  assert.deepEqual(requested, [readback, 'আপনার সিরিয়াল এক নম্বর। শুক্রবার সকাল সাড়ে নয়টায় আসবেন।']);
+  assert.deepEqual(spoken, [requested[1]]);
+  assert.deepEqual(played, ['blob:readback']);
 });

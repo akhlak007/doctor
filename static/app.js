@@ -42,7 +42,7 @@ const voiceTurns = new VoiceTurns(
 );
 
 const recordedPrompts = new Map([
-  ['হ্যালো। শিশুর পুরো নাম বলবেন?', 'hello-short'],
+  ['হ্যালো। আপনি সিরিয়াল নেওয়ার জন্য কল করেছেন। আপনার বাচ্চার পুরো নাম বলবেন?', 'hello'],
   ['শিশুর পুরো নাম বলবেন?', 'name'],
   ['বাচ্চার বয়স কত বছর বা কত মাস?', 'age'],
   ['বাচ্চার ঠিকানাটা বলবেন?', 'address'],
@@ -51,10 +51,15 @@ const recordedPrompts = new Map([
   ['ধন্যবাদ। ভালো থাকবেন।', 'thanks'],
 ]);
 
+function stageAgeRetry({stage, message}) {
+  return stage === 'age' && message.startsWith('বয়সটা ঠিক শুনতে পাইনি।');
+}
+
 function readyAudio(reply) {
   const {message, serial, route, reason} = reply;
   if (reason === 'full' || serial) return recordedPrompts.get(message);
   if (route === 'announcement' || route === 'doctor' || route === 'ended') return demoAudio(reply);
+  if (stageAgeRetry(reply)) return 'age';
   return recordedPrompts.get(message);
 }
 
@@ -69,10 +74,10 @@ function demoAudio(reply) {
   if (ended) return 'thanks';
   if (message.startsWith('আপনি কি শুনতে পাচ্ছেন?')) return 'silence';
   if (message.startsWith('কোনটা ঠিক করে বলবেন?')) return 'correct';
-  if (message.startsWith('বয়সটা মাস বা বছরে')) return 'age';
+  if (stageAgeRetry(reply)) return 'age';
   if (message.startsWith('সিরিয়াল বা সময় আবার বলব?')) return null;
   if (recordedPrompts.has(message)) return recordedPrompts.get(message);
-  return stage;
+  return stage === 'confirm' ? null : stage;
 }
 
 function simulatedThursday() {
@@ -199,6 +204,7 @@ byId('demo-time').addEventListener('change', () => run(async () => render(await 
 
 byId('dial').addEventListener('submit', (event) => {
   event.preventDefault();
+  voiceTurns.unlock();
   run(async () => {
     voiceTurns.close();
     if (call) await sendTurn('', 'hangup');

@@ -186,7 +186,7 @@ export class Booking {
       call_id: callId,
       route: 'agent',
       stage: 'name',
-      message: 'হ্যালো। শিশুর পুরো নাম বলবেন?',
+      message: 'হ্যালো। আপনি সিরিয়াল নেওয়ার জন্য কল করেছেন। আপনার বাচ্চার পুরো নাম বলবেন?',
     };
   }
 
@@ -200,7 +200,7 @@ export class Booking {
     }
     if (stage === 'confirm') {
       const label = ageLabel(call.age);
-      return `নাম ${call.name}। বয়স ${label}। ঠিকানা ${call.address}। তথ্যগুলো ঠিক আছে?`;
+      return `নাম ${call.name}। বয়স ${label}। ঠিকানা ${call.address}। ঠিক বলেছি?`;
     }
     return confirmation(call.serial) + ' সিরিয়াল আর সময় ঠিকমতো শুনতে পেরেছেন?';
   }
@@ -274,6 +274,7 @@ export class Booking {
       return 'ঠিক হলে বলুন, বুক করুন। ভুল হলে বলুন কোনটা।';
     }
     if (action === 'unclear') {
+      if (stage === 'age') return 'বয়সটা ঠিক শুনতে পাইনি। কত বছর বা কত মাস বলবেন?';
       return 'কথাটা ঠিক বুঝতে পারিনি। ' + Booking.prompt(call);
     }
     if (action === 'repeat') return null;
@@ -289,7 +290,7 @@ export class Booking {
       call.stage = 'age';
     } else if (action === 'age' && stage === 'age') {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 216) {
-        return 'বয়সটা মাস বা বছরে আরেকবার বলবেন?';
+        return 'বয়সটা ঠিক শুনতে পাইনি। কত বছর বা কত মাস বলবেন?';
       }
       call.age = value;
       await this.checkIdentity(call);

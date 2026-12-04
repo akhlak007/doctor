@@ -17,7 +17,7 @@ from dialogue import interpret
 BASE_DIR = Path(__file__).parent
 STATIC = BASE_DIR / 'static'
 TTS_CACHE = BASE_DIR / 'tts_cache'
-DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb'
+DEFAULT_VOICE_ID = 'OHhJ32z5ulznaiTfV1cI'
 DEFAULT_MODEL_ID = 'eleven_v3'
 ASSETS = {
     '/': ('index.html', 'text/html; charset=utf-8'),
