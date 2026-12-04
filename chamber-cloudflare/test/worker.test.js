@@ -158,6 +158,11 @@ test('spoken age, readback, confirmation and replay keep the same spoken booking
     ['দেড় বছর', 18],
     ['দুই বছর না তিন বছর', null],
     ['১২ বা ১৩ মাস', null],
+    ['২২', 264],
+    ['বাইশ বছর', 264],
+    ['বাই ২২ বছর', 264],
+    ['বাইশ ২৩ বছর', null],
+    ['১২১ বছর', null],
   ]) {
     assert.deepEqual(interpret('age', text), months === null ? ['unclear', null] : ['age', months], text);
   }
@@ -166,10 +171,10 @@ test('spoken age, readback, confirmation and replay keep the same spoken booking
   const tryAge = await say('তিন না চার');
   assert.equal(tryAge.stage, 'age');
   assert.match(tryAge.message, /কত বছর বা কত মাস/);
-  assert.equal((await say('সাড়ে তিন বছর')).stage, 'address');
+  assert.equal((await say('বাই ২২ বছর')).stage, 'address');
   const readback = await say('ঠিকানা মিরপুর');
   assert.equal(readback.stage, 'confirm');
-  assert.equal(readback.message, 'নাম মায়া। বয়স ৩ বছর ৬ মাস। ঠিকানা মিরপুর। ঠিক বলেছি?');
+  assert.equal(readback.message, 'নাম মায়া। বয়স ২২ বছর। ঠিকানা মিরপুর। ঠিক বলেছি?');
   const result = await say('কোনো ভুল নাই');
   assert.equal(result.serial, 1);
   assert.match(result.message, /আপনার সিরিয়াল ১ নম্বর। শুক্রবার সকাল ৯ বেজে ৩০ মিনিটে আসবেন।/);

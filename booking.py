@@ -13,6 +13,10 @@ FULL = 'দুঃখিত, এই সপ্তাহের সব সিরি�
 BN_DIGITS = str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯')
 EN_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
 
+def valid_age_months(months):
+    return type(months) is int and 0 <= months <= 120 * 12
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS control (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -250,7 +254,7 @@ class Booking:
         if action == 'name' and stage == 'name':
             call.update(name=clean_field(value, 100), stage='age')
         elif action == 'age' and stage == 'age':
-            if type(value) is not int or not 0 <= value <= 216:
+            if not valid_age_months(value):
                 return 'বয়সটা ঠিক শুনতে পাইনি। কত বছর বা কত মাস বলবেন?'
             call['age'] = value
             self.check_identity(db, call)

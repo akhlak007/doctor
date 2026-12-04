@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from booking import EN_DIGITS
+from booking import EN_DIGITS, valid_age_months
 
 NUMBERS = {
     'শূন্য': 0, 'এক': 1, 'দুই': 2, 'তিন': 3, 'চার': 4, 'পাঁচ': 5, 'ছয়': 6,
@@ -25,6 +25,13 @@ def age_months(text):
 
     def amount(phrase):
         value = phrase.removeprefix('সাড়ে ')
+        # Recognizers sometimes output both the spoken number and its digits.
+        echo = re.fullmatch(r'(\S+) ([0-9]{1,3})', value)
+        if echo and value == phrase:
+            word, digits = echo.groups()
+            spoken = NUMBERS.get('বাইশ' if word == 'বাই' else word)
+            if spoken == int(digits):
+                return spoken
         parsed = float(value) if re.fullmatch(r'[0-9]{1,3}(?:\.5)?', value) else NUMBERS.get(value)
         return float('nan') if parsed is None else parsed + (0.5 if value != phrase else 0)
 
@@ -35,7 +42,7 @@ def age_months(text):
         months += amount(parts['months']) if parts['months'] else 0
     else:
         months = amount(text) * 12
-    return int(months) if 0 <= months <= 216 and months % 1 == 0 else None
+    return int(months) if months % 1 == 0 and valid_age_months(int(months)) else None
 
 
 # Match complete replies. A yes inside a question or a qualified statement cannot commit.

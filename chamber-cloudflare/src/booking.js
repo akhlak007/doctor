@@ -1,4 +1,4 @@
-import { toEnDigits } from './dialogue.js';
+import { toEnDigits, validAgeMonths } from './dialogue.js';
 
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 const CAPACITY = 60;
@@ -289,7 +289,7 @@ export class Booking {
       call.name = cleanField(value, 100);
       call.stage = 'age';
     } else if (action === 'age' && stage === 'age') {
-      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 216) {
+      if (!validAgeMonths(value)) {
         return 'বয়সটা ঠিক শুনতে পাইনি। কত বছর বা কত মাস বলবেন?';
       }
       call.age = value;

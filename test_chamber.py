@@ -43,6 +43,16 @@ class ChamberTests(unittest.TestCase):
         self.assertEqual(response['stage'], 'confirm')
         return call
 
+    def test_spoken_age_over_eighteen_reaches_booking(self):
+        for index, reply in enumerate(('২২', 'বাই ২২ বছর'), start=1):
+            with self.subTest(reply=reply):
+                call = self.start()['call_id']
+                self.say(call, f'মায়া {index}')
+                self.assertEqual(self.say(call, 'বাইশ ২৩ বছর')['stage'], 'age')
+                self.assertEqual(self.say(call, reply)['stage'], 'address')
+                self.assertIn('বয়স ২২ বছর', self.say(call, 'মিরপুর')['message'])
+                self.assertEqual(self.say(call, 'জি')['serial'], index)
+
     def test_schedule_and_slots(self):
         self.assertEqual(self.booking.start(self.now - timedelta(seconds=1), PHONE)['reason'], 'scheduled')
         self.assertEqual(self.start()['route'], 'agent')
