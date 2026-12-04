@@ -13,6 +13,28 @@ let doctor;
 let call;
 let lastReply;
 let busy = false;
+let bengaliSpeech;
+
+function prepareBengaliSpeech() {
+  if (!bengaliSpeech) {
+    bengaliSpeech = import('/bengali-speech/dist/browser.js').then(async ({ createEspeak, encodeWav }) => {
+      const engine = await createEspeak({
+        languages: ['bn'],
+        dataUrl: '/bengali-speech/espeak-ng-data/',
+      });
+      return (text) => {
+        const { samples, sampleRate } = engine.synthesize(text, { voice: 'bn', rate: 180 });
+        if (!samples.length) throw new Error('Bengali audio is empty');
+        return URL.createObjectURL(new Blob([encodeWav(samples, sampleRate)], { type: 'audio/wav' }));
+      };
+    }).catch((error) => {
+      bengaliSpeech = undefined;
+      throw error;
+    });
+  }
+  return bengaliSpeech;
+}
+
 const voiceTurns = new VoiceTurns(
   (text) => run(async () => {
     await sendTurn(text);
@@ -37,8 +59,10 @@ const voiceTurns = new VoiceTurns(
       signal,
     });
     if (!response.ok) return null;
-    return URL.createObjectURL(await response.blob());
+    const audio = await response.blob();
+    return audio.size ? URL.createObjectURL(audio) : null;
   },
+  async (text) => (await prepareBengaliSpeech())(text),
 );
 
 const recordedPrompts = new Map([
@@ -164,8 +188,10 @@ function updateCall(result) {
   };
   byId('call-actions').hidden = !call;
   byId('play').hidden = false;
-  if (call) voiceTurns.speak(result, true, Boolean(result.call_id && byId('voice-from-start').checked));
-  else {
+  if (call) {
+    if (result.call_id) voiceTurns.autoListen = byId('voice-from-start').checked;
+    voiceTurns.speak(result, true);
+  } else {
     voiceTurns.close();
     if (result.route !== 'ended') voiceTurns.speak(result, false);
     else audioStatus('');
@@ -210,7 +236,9 @@ byId('dial').addEventListener('submit', (event) => {
     if (call) await sendTurn('', 'hangup');
     byId('messages').replaceChildren();
     audioStatus('');
-    updateCall(await api('demo/start', {phone: byId('phone').value}));
+    const result = await api('demo/start', {phone: byId('phone').value});
+    if (result.call_id) prepareBengaliSpeech().catch(() => {});
+    updateCall(result);
     if (call) byId('utterance').focus();
   }, event.submitter);
 });

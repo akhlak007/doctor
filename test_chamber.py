@@ -44,7 +44,7 @@ class ChamberTests(unittest.TestCase):
         return call
 
     def test_spoken_age_over_eighteen_reaches_booking(self):
-        for index, reply in enumerate(('২২', 'বাই ২২ বছর'), start=1):
+        for index, reply in enumerate(('২২', 'বাই ২২ বছর', 'বাইশ বছর'), start=1):
             with self.subTest(reply=reply):
                 call = self.start()['call_id']
                 self.say(call, f'মায়া {index}')

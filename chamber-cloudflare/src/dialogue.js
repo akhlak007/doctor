@@ -7,36 +7,55 @@ export function toEnDigits(text) {
   return text.replace(/[০-৯]/g, (ch) => EN_DIGITS[ch]);
 }
 
-const NUMBERS = {
-  'শূন্য': 0, 'এক': 1, 'দুই': 2, 'তিন': 3, 'চার': 4, 'পাঁচ': 5, 'ছয়': 6,
-  'ছয়': 6, 'সাত': 7, 'আট': 8, 'নয়': 9, 'নয়': 9, 'দশ': 10, 'এগারো': 11,
-  'এগার': 11, 'বারো': 12, 'তেরো': 13, 'চৌদ্দ': 14, 'পনেরো': 15, 'ষোল': 16,
-  'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'বিশ': 20, 'চব্বিশ': 24, 'উনিশ': 19, 'একুশ': 21, 'বাইশ': 22, 'তেইশ': 23,
-  'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাশ': 27, 'আটাশ': 28, 'ঊনত্রিশ': 29, 'ত্রিশ': 30,
-};
+const NUMBER_WORDS = [
+  'শূন্য এক দুই তিন চার পাঁচ ছয় সাত আট নয়',
+  'দশ এগারো বারো তেরো চৌদ্দ পনেরো ষোলো সতেরো আঠারো উনিশ',
+  'বিশ একুশ বাইশ তেইশ চব্বিশ পঁচিশ ছাব্বিশ সাতাশ আটাশ ঊনত্রিশ',
+  'ত্রিশ একত্রিশ বত্রিশ তেত্রিশ চৌত্রিশ পঁয়ত্রিশ ছত্রিশ সাঁইত্রিশ আটত্রিশ ঊনচল্লিশ',
+  'চল্লিশ একচল্লিশ বিয়াল্লিশ তেতাল্লিশ চুয়াল্লিশ পঁয়তাল্লিশ ছেচল্লিশ সাতচল্লিশ আটচল্লিশ ঊনপঞ্চাশ',
+  'পঞ্চাশ একান্ন বাহান্ন তিপ্পান্ন চুয়ান্ন পঞ্চান্ন ছাপ্পান্ন সাতান্ন আটান্ন ঊনষাট',
+  'ষাট একষট্টি বাষট্টি তেষট্টি চৌষট্টি পঁয়ষট্টি ছেষট্টি সাতষট্টি আটষট্টি ঊনসত্তর',
+  'সত্তর একাত্তর বাহাত্তর তিয়াত্তর চুয়াত্তর পঁচাত্তর ছিয়াত্তর সাতাত্তর আটাত্তর ঊনআশি',
+  'আশি একাশি বিরাশি তিরাশি চুরাশি পঁচাশি ছিয়াশি সাতাশি আটাশি ঊননব্বই',
+  'নব্বই একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই',
+].join(' ').normalize('NFC').split(' ');
+const NUMBERS = new Map(NUMBER_WORDS.map((word, index) => [word, index]));
+for (const [word, value] of Object.entries({ 'দু': 2, 'এগার': 11, 'বার': 12, 'চোদ্দ': 14, 'পনর': 15, 'ষোল': 16, 'ঊনিশ': 19, 'উনত্রিশ': 29, 'বাহাত্তুর': 72, 'উনচল্লিশ': 39, 'উনপঞ্চাশ': 49, 'উনষাট': 59, 'উনসত্তর': 69, 'উনআশি': 79, 'উননব্বই': 89 })) {
+  NUMBERS.set(word, value);
+}
+
+function spokenNumber(phrase) {
+  if (NUMBERS.has(phrase)) return NUMBERS.get(phrase);
+  const hundred = /^(?<hundreds>[^ ]+?)? *শ(?:ো|ত)?(?: +(?<rest>[^ ]+))?$/.exec(phrase)?.groups;
+  if (!hundred) return NaN;
+  const multiplier = hundred.hundreds ? NUMBERS.get(hundred.hundreds) : 1;
+  const remainder = hundred.rest ? NUMBERS.get(hundred.rest) : 0;
+  return multiplier > 0 && multiplier < 10 ? multiplier * 100 + remainder : NaN;
+}
 
 export function validAgeMonths(months) {
-  return Number.isInteger(months) && months >= 0 && months <= 120 * 12;
+  return Number.isSafeInteger(months) && months >= 0;
 }
 
 export function ageMonths(rawText) {
   let text = toEnDigits(rawText.normalize('NFC')).toLowerCase()
-    .replace(/[।,!]+/g, ' ').trim()
+    .replace(/[।,!]+/g, ' ').trim().replace(/\s+/g, ' ')
     .replace(/^(?:(?:জি|জ্বি|আচ্ছা|হ্যাঁ) +)+/, '')
     .replace(/^(?:(?:আমার )?(?:বাচ্চার|শিশুর|ছেলের|মেয়ের|ওর|তার) +)?(?:বয়স(?:টা)?|age) +(?:(?:হচ্ছে|হলো|is) +)?/, '')
     .replace(/ +(?:বয়স(?:টা)?|হবে|হয়েছে|বয়স হয়েছে|old)$/, '');
-  text = text.replace(/দেড়/g, '1.5').replace(/আড়াই/g, '2.5');
+  text = text.replace(/দেড়/g, '1.5').replace(/আড়াই/g, '2.5')
+    .replace(/বৎসর/g, 'বছর').replace(/(বছর|years?) (?:আর|ও|and) /g, '$1 ');
   const amount = (phrase) => {
     const half = phrase.startsWith('সাড়ে ');
     const value = half ? phrase.slice('সাড়ে '.length) : phrase;
     // Speech recognition can produce both the spoken number and its digits.
-    const echo = /^(\S+) (\d{1,3})$/.exec(value);
+    const echo = /^(.+) (\d+)$/.exec(value);
     if (echo) {
       const [, word, digits] = echo;
-      const spoken = word === 'বাই' ? NUMBERS['বাইশ'] : NUMBERS[word];
+      const spoken = word === 'বাই' ? 22 : spokenNumber(word);
       if (!half && spoken === Number(digits)) return spoken;
     }
-    const parsed = /^\d{1,3}(?:\.5)?$/.test(value) ? Number(value) : (Object.hasOwn(NUMBERS, value) ? NUMBERS[value] : NaN);
+    const parsed = /^\d+(?:\.[0-9]+)?$/.test(value) ? Number(value) : spokenNumber(value);
     return Number.isFinite(parsed) ? parsed + (half ? 0.5 : 0) : NaN;
   };
   const age = /^(?:(?<years>.+?) *(?:বছর|years?)(?= |$))?(?: *(?<months>.+?) *(?:মাস|months?))?$/;

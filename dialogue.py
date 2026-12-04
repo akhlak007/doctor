@@ -5,13 +5,32 @@ import unicodedata
 
 from booking import EN_DIGITS, valid_age_months
 
-NUMBERS = {
-    'শূন্য': 0, 'এক': 1, 'দুই': 2, 'তিন': 3, 'চার': 4, 'পাঁচ': 5, 'ছয়': 6,
-    'ছয়': 6, 'সাত': 7, 'আট': 8, 'নয়': 9, 'নয়': 9, 'দশ': 10, 'এগারো': 11,
-    'এগার': 11, 'বারো': 12, 'তেরো': 13, 'চৌদ্দ': 14, 'পনেরো': 15, 'ষোল': 16,
-    'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'বিশ': 20, 'চব্বিশ': 24, 'উনিশ': 19, 'একুশ': 21, 'বাইশ': 22, 'তেইশ': 23,
-    'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাশ': 27, 'আটাশ': 28, 'ঊনত্রিশ': 29, 'ত্রিশ': 30,
-}
+NUMBER_WORDS = (
+    'শূন্য এক দুই তিন চার পাঁচ ছয় সাত আট নয় '
+    'দশ এগারো বারো তেরো চৌদ্দ পনেরো ষোলো সতেরো আঠারো উনিশ '
+    'বিশ একুশ বাইশ তেইশ চব্বিশ পঁচিশ ছাব্বিশ সাতাশ আটাশ ঊনত্রিশ '
+    'ত্রিশ একত্রিশ বত্রিশ তেত্রিশ চৌত্রিশ পঁয়ত্রিশ ছত্রিশ সাঁইত্রিশ আটত্রিশ ঊনচল্লিশ '
+    'চল্লিশ একচল্লিশ বিয়াল্লিশ তেতাল্লিশ চুয়াল্লিশ পঁয়তাল্লিশ ছেচল্লিশ সাতচল্লিশ আটচল্লিশ ঊনপঞ্চাশ '
+    'পঞ্চাশ একান্ন বাহান্ন তিপ্পান্ন চুয়ান্ন পঞ্চান্ন ছাপ্পান্ন সাতান্ন আটান্ন ঊনষাট '
+    'ষাট একষট্টি বাষট্টি তেষট্টি চৌষট্টি পঁয়ষট্টি ছেষট্টি সাতষট্টি আটষট্টি ঊনসত্তর '
+    'সত্তর একাত্তর বাহাত্তর তিয়াত্তর চুয়াত্তর পঁচাত্তর ছিয়াত্তর সাতাত্তর আটাত্তর ঊনআশি '
+    'আশি একাশি বিরাশি তিরাশি চুরাশি পঁচাশি ছিয়াশি সাতাশি আটাশি ঊননব্বই '
+    'নব্বই একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই '
+)
+NUMBERS = {word: value for value, word in enumerate(unicodedata.normalize('NFC', NUMBER_WORDS).split())}
+NUMBERS.update({'দু': 2, 'এগার': 11, 'বার': 12, 'চোদ্দ': 14, 'পনর': 15, 'ষোল': 16, 'ঊনিশ': 19, 'উনত্রিশ': 29, 'বাহাত্তুর': 72, 'উনচল্লিশ': 39, 'উনপঞ্চাশ': 49, 'উনষাট': 59, 'উনসত্তর': 69, 'উনআশি': 79, 'উননব্বই': 89})
+INVALID_NUMBER = float('nan')
+
+
+def spoken_number(phrase):
+    if phrase in NUMBERS:
+        return NUMBERS[phrase]
+    hundred = re.fullmatch(r'(?P<hundreds>[^ ]+?)? *শ(?:ো|ত)?(?: +(?P<rest>[^ ]+))?', phrase)
+    if not hundred:
+        return INVALID_NUMBER
+    multiplier = NUMBERS.get(hundred['hundreds'], INVALID_NUMBER) if hundred['hundreds'] else 1
+    remainder = NUMBERS.get(hundred['rest'], INVALID_NUMBER) if hundred['rest'] else 0
+    return multiplier * 100 + remainder if 0 < multiplier < 10 else INVALID_NUMBER
 
 
 def age_months(text):
@@ -21,19 +40,20 @@ def age_months(text):
     text = re.sub(r'^(?:(?:আমার )?(?:বাচ্চার|শিশুর|ছেলের|মেয়ের|ওর|তার) +)?'
                   r'(?:বয়স(?:টা)?|age) +(?:(?:হচ্ছে|হলো|is) +)?', '', text)
     text = re.sub(r' +(?:বয়স(?:টা)?|হবে|হয়েছে|বয়স হয়েছে|old)$', '', text)
-    text = text.replace('দেড়', '1.5').replace('আড়াই', '2.5')
+    text = text.replace('দেড়', '1.5').replace('আড়াই', '2.5').replace('বৎসর', 'বছর')
+    text = re.sub(r'(বছর|years?) (?:আর|ও|and) ', r'\1 ', text)
 
     def amount(phrase):
         value = phrase.removeprefix('সাড়ে ')
         # Recognizers sometimes output both the spoken number and its digits.
-        echo = re.fullmatch(r'(\S+) ([0-9]{1,3})', value)
+        echo = re.fullmatch(r'(.+) ([0-9]+)', value)
         if echo and value == phrase:
             word, digits = echo.groups()
-            spoken = NUMBERS.get('বাইশ' if word == 'বাই' else word)
-            if spoken == int(digits):
+            spoken = 22 if word == 'বাই' else spoken_number(word)
+            if spoken == float(digits):
                 return spoken
-        parsed = float(value) if re.fullmatch(r'[0-9]{1,3}(?:\.5)?', value) else NUMBERS.get(value)
-        return float('nan') if parsed is None else parsed + (0.5 if value != phrase else 0)
+        parsed = float(value) if re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', value) else spoken_number(value)
+        return parsed + (0.5 if value != phrase else 0)
 
     parts = re.fullmatch(r'(?:(?P<years>.+?) *(?:বছর|years?)(?= |$))?'
                          r'(?: *(?P<months>.+?) *(?:মাস|months?))?', text)

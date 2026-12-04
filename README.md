@@ -46,7 +46,7 @@ Terminal-এ দেখানো `Doctor access code` ব্রাউজারে
 ## অডিও ও ঐচ্ছিক browser feature
 
 - `static/voice/`-এর স্থির MP3 clip-গুলো greeting, প্রশ্ন, routing এবং ১–৬০ প্রতিটি saved serial/time-এর জন্য local server থেকেই চলে। এগুলোতে কোনো API বা internet লাগে না। Autoplay বন্ধ থাকলে **এজেন্টের কথা শুনুন** চাপুন। Clip না পেলেও লেখা ও typed input চালু থাকে।
-- Exact নাম, বয়স ও ঠিকানা সব সময় পর্দায় দেখানো হয়। Bengali device voice থাকলে confirmation-টি “ডিভাইসের কণ্ঠ” label-সহ পড়তে পারে; না থাকলে generic local confirmation clip caller-কে পর্দা দেখতে বলে।
+- বাংলা ডিভাইস কণ্ঠ থাকলে সেটি নাম, বয়স ও ঠিকানা পড়ে শোনাতে পারে।
 - **মাইক্রোফোনে বলুন** ঐচ্ছিক এবং browser vendor-এর online recognition service ব্যবহার করতে পারে। অনুমতি না দিলে বা feature না থাকলে সম্পূর্ণ booking flow লিখেই offline চলে। কোনো call recording রাখা হয় না।
 - বাস্তব inbound call, SIM/telephony routing, production HTTPS, এবং production speech adapter ভবিষ্যৎ integration; এগুলোর কোনোটিই local demo চালাতে লাগে না।
 
@@ -79,7 +79,8 @@ macOS বা Linux-এ `python3 -m unittest -v` ব্যবহার করু�
 
 ## Cloudflare Worker ডেমো ও আসল কল
 
-- ডেমো কলে আগেই **শুরু থেকেই মাইক্রোফোনে বলুন** নির্বাচন করলে সমর্থিত ব্রাউজারে অভিবাদনের মাঝখানে কথা বলা যায়। মাইক্রোফোনের অনুমতি এবং ব্রাউজারের speech recognition লাগবে। লেখা দিয়েও ডেমো চলে।
+- **শুরু থেকেই মাইক্রোফোনে বলুন** নির্বাচন করলে পূর্ণ অভিবাদন শোনার পর ডেমো মাইক চালু করে। এজেন্টের পরের কথাও শেষ হলে মাইক ফের চালু হয়। মাইক্রোফোনের অনুমতি ও ব্রাউজারের speech recognition লাগবে।
+- ElevenLabs দেরি করলে বা ব্যর্থ হলে Worker ডেমো বাংলা ডিভাইস কণ্ঠ বা ব্রাউজারে চালানো eSpeak NG দিয়ে একই বার্তা শোনায়। eSpeak NG-এর ভাষার ফাইলগুলো `npm ci`-এর সময় কপি হয়। বিকল্প কণ্ঠটি তথ্য ব্রাউজারেই সংশ্লেষ করে। [Spellophone সোর্স](https://github.com/Spelling-Creator/spellophone) · [eSpeak NG সোর্স](https://github.com/espeak-ng/espeak-ng)
 - বর্তমান Worker ও D1 ডাটাবেজ ডেমোর জন্য রাখুন। আসল কলের জন্য আলাদা Worker ও নতুন D1 ডাটাবেজে `schema.sql` বসান এবং সেই Worker-এ `DEMO_MODE=false` দিন। আলাদা র‍্যান্ডম `CHAMBER_DOCTOR_KEY` ও `CHAMBER_VOICE_KEY` ব্যবহার করুন। প্রতিটি অন্তত ২৪ অক্ষরের হতে হবে। টেলিফোনি সেবার মাধ্যমে `/api/voice/` রুট সংযুক্ত করুন।
 - ড্যাশবোর্ড এবং ডেমো API একই IP-র জন্য একসঙ্গে Cloudflare-এর প্রতি লোকেশনে মিনিটে ৩০ অনুরোধের সীমা ব্যবহার করে। একই নেটওয়ার্কে একাধিক ডেমো চালালে সীমা ভাগ হবে।
 - ডেমোর নতুন TTS অডিও D1-এ জমা হয় না। পুরোনো `tts_cache`-এ রোগীর তথ্য থাকতে পারে। সঠিক ডাটাবেজ এবং মুছে ফেলার অনুমোদন যাচাই করে পুরোনো cache আলাদাভাবে পরিষ্কার করুন।

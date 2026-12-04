@@ -162,7 +162,12 @@ test('spoken age, readback, confirmation and replay keep the same spoken booking
     ['বাইশ বছর', 264],
     ['বাই ২২ বছর', 264],
     ['বাইশ ২৩ বছর', null],
-    ['১২১ বছর', null],
+    ['১২১ বছর', 1452],
+    ['একান্ন বছর', 612],
+    ['সাতচল্লিশ মাস', 47],
+    ['একশো দশ বছর', 1320],
+    ['দুই বছর আর সাত মাস', 31],
+    ['-২ মাস', null],
   ]) {
     assert.deepEqual(interpret('age', text), months === null ? ['unclear', null] : ['age', months], text);
   }
@@ -223,4 +228,57 @@ test('readback and booking play their exact audio and never fall back to the scr
   assert.deepEqual(requested, [readback, 'আপনার সিরিয়াল এক নম্বর। শুক্রবার সকাল সাড়ে নয়টায় আসবেন।']);
   assert.deepEqual(spoken, [requested[1]]);
   assert.deepEqual(played, ['blob:readback']);
+});
+
+test('the microphone waits for the greeting, and local speech handles consecutive failed cloud turns', async () => {
+  const voiceCode = readFileSync(new URL('../public/voice-turns.js', import.meta.url), 'utf8');
+  const played = [];
+  const spoken = [];
+  let cloudRequests = 0;
+  let micStarts = 0;
+  const voice = runInNewContext(`${voiceCode}
+    new VoiceTurns(() => {}, () => {}, () => {}, cloud, local);`, {
+    AbortController, URL, setTimeout, clearTimeout, window: {},
+    Audio: class {
+      play() { played.push(this.src); return Promise.resolve(); }
+      pause() {}
+    },
+    readyAudio: (reply) => reply.call_id ? 'hello' : undefined,
+    demoAudio: () => null,
+    cloud: async () => { cloudRequests++; return null; },
+    local: async (message) => {
+      spoken.push(message);
+      return URL.createObjectURL(new Blob(['audio']));
+    },
+  });
+
+  voice.autoListen = true;
+  const listen = voice.listen.bind(voice);
+  voice.listen = () => {
+    if (!voice.cancelAudio) micStarts++;
+    else listen(); // Pressing the microphone button during playback also leaves the greeting running.
+  };
+  voice.speak({ call_id: 'demo', stage: 'name', message: 'হ্যালো।' }, true);
+  assert.match(played[0], /hello\.mp3/);
+  assert.equal(micStarts, 0);
+  voice.listen();
+  assert.equal(micStarts, 0);
+  assert.ok(voice.cancelAudio);
+  voice.audio.onended();
+  assert.equal(micStarts, 1);
+
+  const readback = 'নাম মায়া। বয়স ২২ বছর। ঠিকানা মিরপুর। ঠিক বলেছি?';
+  voice.speak({ stage: 'confirm', message: readback }, true);
+  await new Promise(setImmediate);
+  assert.match(played.at(-1), /^blob:/);
+  assert.deepEqual(spoken, [readback]);
+  voice.audio.onended();
+
+  const booking = 'আপনার সিরিয়াল ১ নম্বর। শুক্রবার সকাল ৯ বেজে ৩০ মিনিটে আসবেন।';
+  voice.speak({ stage: 'booked', serial: 1, message: booking }, true);
+  await new Promise(setImmediate);
+  assert.equal(cloudRequests, 1);
+  assert.match(spoken.at(-1), /এক নম্বর। শুক্রবার সকাল সাড়ে নয়টায়/);
+  assert.match(played.at(-1), /^blob:/);
+  voice.audio.onended();
 });

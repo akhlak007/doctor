@@ -1,6 +1,7 @@
 const SPEECH_PAUSE_MS = 700;
-const SHORT_REPLY_PAUSE_MS = 450;
-const TTS_TIMEOUT_MS = 6500;
+const SHORT_REPLY_PAUSE_MS = 350;
+const TTS_TIMEOUT_MS = 1800;
+const TTS_RETRY_DELAY_MS = 30_000;
 const SILENT_AUDIO = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
 
 const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
@@ -31,11 +32,13 @@ function spokenBookingMessage({message, serial}) {
 }
 
 class VoiceTurns {
-  constructor(send, status, transcript, fetchTts) {
+  constructor(send, status, transcript, fetchTts, localSpeech) {
     this.send = send;
     this.status = status;
     this.transcript = transcript;
     this.fetchTts = fetchTts;
+    this.localSpeech = localSpeech;
+    this.retryCloudAfter = 0;
     this.audio = new Audio();
     this.autoListen = false;
   }
@@ -57,7 +60,7 @@ class VoiceTurns {
     this.stop();
   }
 
-  speak(reply, active, listenDuringGreeting = false) {
+  speak(reply, active) {
     this.stop();
     const clip = demoAudio(reply);
     const readyClip = readyAudio(reply);
@@ -91,8 +94,6 @@ class VoiceTurns {
       if (cancelled) return;
       clearAudioHandlers();
       if (!active) this.status('');
-      else if (this.afterGreeting) this.afterGreeting();
-      else if (this.cancelListening) this.status('শুনছি…', 'listening');
       else if (this.autoListen) this.listen();
       else this.status('এবার আপনার পালা। সময় নিয়ে বলুন বা লিখুন।', 'ready');
     };
@@ -115,68 +116,87 @@ class VoiceTurns {
       audio.src = '/voice/' + file + '.mp3?v=4';
       audio.play().catch(tryFallback);
     };
-    const playFallback = () => {
-      if (cancelled) return;
-      const voice = engine?.getVoices().find(({lang}) => lang.toLowerCase().startsWith('bn'));
-      if (!voice) {
-        if (clip && clip !== readyClip) playFile(clip);
-        else fail();
+    const playAudioURL = (url, onError) => {
+      if (cancelled) {
+        URL.revokeObjectURL(url);
         return;
       }
+      if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+      ttsUrl = url;
+      audio.onended = finish;
+      let failed = false;
+      const fallbackOnce = () => {
+        if (cancelled || failed) return;
+        failed = true;
+        onError();
+      };
+      audio.onerror = fallbackOnce;
+      audio.src = ttsUrl;
+      audio.play().catch(fallbackOnce);
+    };
+    const playClipOrFail = () => {
+      if (clip && clip !== readyClip) playFile(clip);
+      else fail();
+    };
+    const playLocal = () => {
+      if (cancelled) return;
+      if (!this.localSpeech) {
+        playClipOrFail();
+        return;
+      }
+      this.localSpeech(spokenMessage).then(
+        (url) => playAudioURL(url, playClipOrFail),
+        () => { if (!cancelled) playClipOrFail(); },
+      );
+    };
+    const playFallback = () => {
+      if (cancelled) return;
       audio.onended = audio.onerror = null;
       audio.pause();
+      const voice = engine?.getVoices().find(({lang}) => lang.toLowerCase().startsWith('bn'));
+      if (!voice) {
+        playLocal();
+        return;
+      }
       this.status('ডিভাইসের বাংলা কণ্ঠে এজেন্ট বলছে…', 'device');
       sentence = new SpeechSynthesisUtterance(spokenMessage);
       sentence.voice = voice;
       sentence.lang = voice.lang;
-      sentence.rate = 0.98;
+      sentence.rate = 1.02;
       sentence.onend = finish;
-      sentence.onerror = clip && clip !== readyClip ? () => playFile() : fail;
+      sentence.onerror = playLocal;
       engine.speak(sentence);
     };
     const playGenerated = () => {
-      if (!this.fetchTts || !spokenMessage) {
+      if (!this.fetchTts || !spokenMessage || Date.now() < this.retryCloudAfter) {
         playFallback();
         return;
       }
-      ttsTimeout = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
+      const cloudFailed = () => {
+        if (cancelled) return;
+        if (this.localSpeech) this.retryCloudAfter = Date.now() + TTS_RETRY_DELAY_MS;
+        playFallback();
+      };
+      if (this.localSpeech) ttsTimeout = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
       this.fetchTts(spokenMessage, controller.signal).then((url) => {
         clearTimeout(ttsTimeout);
-        if (cancelled) {
-          if (url) URL.revokeObjectURL(url);
-          return;
-        }
-        if (!url) {
-          playFallback();
-          return;
-        }
-        ttsUrl = url;
-        audio.onended = finish;
-        let failed = false;
-        const fallbackOnce = () => {
-          if (cancelled || failed) return;
-          failed = true;
-          playFallback();
-        };
-        audio.onerror = fallbackOnce;
-        audio.src = ttsUrl;
-        audio.play().catch(fallbackOnce);
+        if (url) playAudioURL(url, cloudFailed);
+        else cloudFailed();
       }).catch(() => {
         clearTimeout(ttsTimeout);
-        if (!cancelled) playFallback();
+        cloudFailed();
       });
     };
-    if (listenDuringGreeting) this.listen({duringGreeting: true});
     if (readyClip) playFile(readyClip, playGenerated);
     else playGenerated();
   }
 
-  listen({duringGreeting = false} = {}) {
+  listen() {
+    if (this.cancelAudio) return;
     if (this.cancelListening) {
       this.stopAndSend?.();
       return;
     }
-    if (!duringGreeting) this.stop();
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
       this.autoListen = false;
@@ -206,7 +226,6 @@ class VoiceTurns {
       clearTimeout(timer);
       this.cancelListening = undefined;
       this.stopAndSend = undefined;
-      this.afterGreeting = undefined;
       if (listening) {
         listening = false;
         try { recognition.abort(); } catch {}
@@ -251,10 +270,6 @@ class VoiceTurns {
       if (closed) return;
       clearTimeout(timer);
       timer = undefined;
-      if (duringGreeting && stream && this.cancelAudio) {
-        this.cancelAudio();
-        this.status('শুনছি…', 'listening');
-      }
     };
     recognition.onspeechend = () => {
       if (closed || finishing || !latestText || timer) return;
@@ -294,11 +309,6 @@ class VoiceTurns {
     };
     const start = () => {
       if (closed) return;
-      if (duringGreeting && this.cancelAudio && !stream) {
-        this.afterGreeting = start;
-        return;
-      }
-      this.afterGreeting = undefined;
       try {
         const track = stream?.getAudioTracks()[0];
         if (track?.readyState === 'live') recognition.start(track);
@@ -314,7 +324,7 @@ class VoiceTurns {
       }
     };
     this.autoListen = true;
-    if (!duringGreeting) this.status('মাইক্রোফোন প্রস্তুত হচ্ছে…', 'listening');
+    this.status('মাইক্রোফোন প্রস্তুত হচ্ছে…', 'listening');
     // Chromium supports selecting a processed MediaStreamTrack in SpeechRecognition.
     const chromium = Number(navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/)?.[1]);
     if (chromium >= 135 && navigator.mediaDevices?.getUserMedia) {

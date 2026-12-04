@@ -164,8 +164,10 @@ function updateCall(result) {
   };
   byId('call-actions').hidden = !call;
   byId('play').hidden = false;
-  if (call) voiceTurns.speak(result, true, Boolean(result.call_id && byId('voice-from-start').checked));
-  else {
+  if (call) {
+    if (result.call_id) voiceTurns.autoListen = byId('voice-from-start').checked;
+    voiceTurns.speak(result, true);
+  } else {
     voiceTurns.close();
     if (result.route !== 'ended') voiceTurns.speak(result, false);
     else audioStatus('');

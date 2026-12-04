@@ -14,7 +14,7 @@ BN_DIGITS = str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯')
 EN_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
 
 def valid_age_months(months):
-    return type(months) is int and 0 <= months <= 120 * 12
+    return type(months) is int and 0 <= months <= 2**53 - 1
 
 
 SCHEMA = """
