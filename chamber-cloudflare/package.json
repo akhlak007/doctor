@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "node scripts/prepare-speech.mjs"
   },
   "devDependencies": {
+    "@spelling-creator/spellophone": "0.2.1",
     "wrangler": "^4.0.0"
   }
 }
