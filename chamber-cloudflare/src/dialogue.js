@@ -11,44 +11,39 @@ const NUMBERS = {
   'শূন্য': 0, 'এক': 1, 'দুই': 2, 'তিন': 3, 'চার': 4, 'পাঁচ': 5, 'ছয়': 6,
   'ছয়': 6, 'সাত': 7, 'আট': 8, 'নয়': 9, 'নয়': 9, 'দশ': 10, 'এগারো': 11,
   'এগার': 11, 'বারো': 12, 'তেরো': 13, 'চৌদ্দ': 14, 'পনেরো': 15, 'ষোল': 16,
-  'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'বিশ': 20, 'চব্বিশ': 24,
+  'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'বিশ': 20, 'চব্বিশ': 24, 'উনিশ': 19, 'একুশ': 21, 'বাইশ': 22, 'তেইশ': 23,
+  'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাশ': 27, 'আটাশ': 28, 'ঊনত্রিশ': 29, 'ত্রিশ': 30,
 };
 
 export function ageMonths(rawText) {
-  let text = toEnDigits(rawText).toLowerCase();
-  for (const [phrase, count] of [['দেড়', '1.5'], ['দেড়', '1.5'], ['আড়াই', '2.5'], ['আড়াই', '2.5']]) {
-    text = text.replaceAll(phrase, count);
-  }
-  const parseNum = (value) => {
-    if (/^\d{1,3}(?:\.5)?$/.test(value)) return Number.parseFloat(value);
-    return Object.hasOwn(NUMBERS, value) ? NUMBERS[value] : null;
+  let text = toEnDigits(rawText.normalize('NFC')).toLowerCase()
+    .replace(/[।,!]+/g, ' ').trim()
+    .replace(/^(?:(?:জি|জ্বি|আচ্ছা|হ্যাঁ) +)+/, '')
+    .replace(/^(?:(?:আমার )?(?:বাচ্চার|শিশুর|ছেলের|মেয়ের|ওর|তার) +)?(?:বয়স(?:টা)?|age) +(?:(?:হচ্ছে|হলো|is) +)?/, '')
+    .replace(/ +(?:বয়স(?:টা)?|হবে|হয়েছে|বয়স হয়েছে|old)$/, '');
+  text = text.replace(/দেড়/g, '1.5').replace(/আড়াই/g, '2.5');
+  const amount = (phrase) => {
+    const half = phrase.startsWith('সাড়ে ');
+    const value = half ? phrase.slice('সাড়ে '.length) : phrase;
+    const parsed = /^\d{1,3}(?:\.5)?$/.test(value) ? Number(value) : (Object.hasOwn(NUMBERS, value) ? NUMBERS[value] : NaN);
+    return Number.isFinite(parsed) ? parsed + (half ? 0.5 : 0) : NaN;
   };
-  let total = 0;
-  let found = false;
-  const re = /(\S+?)\s*(বছর|মাস|years?|months?)(?=\s|$|[।,.])/g;
-  for (const match of text.matchAll(re)) {
-    const amount = parseNum(match[1]);
-    if (amount === null) return null;
-    found = true;
-    const isYear = match[2].startsWith('বছর') || match[2].startsWith('year');
-    total += amount * (isYear ? 12 : 1);
-  }
-  if (found) {
-    return Number.isInteger(total) ? total : null;
-  }
-  const stripped = text.replace(/^[ ।,.]+|[ ।,.]+$/g, '');
-  const value = parseNum(stripped);
-  return value !== null ? Math.trunc(value * 12) : null;
+  const age = /^(?:(?<years>.+?) *(?:বছর|years?)(?= |$))?(?: *(?<months>.+?) *(?:মাস|months?))?$/;
+  const parts = age.exec(text)?.groups;
+  const months = parts && (parts.years || parts.months)
+    ? (parts.years ? amount(parts.years) * 12 : 0) + (parts.months ? amount(parts.months) : 0)
+    : amount(text) * 12;
+  return Number.isInteger(months) && months >= 0 && months <= 216 ? months : null;
 }
 
 const YES = '(?:হ্যাঁ|হ্যা|হাঁ|হা|জি|জ্বি|জী|জ্বী|yes|yep|yeah|yup|hae|ha+a+n?|han|hya|hy[aá]n|ji|jii|jee|jwi)';
 const AGREEMENT =
   '(?:(?:সব(?:ই|গুলো)? |একদম )?(?:ঠিক(?:ই)?(?: আছে)?|সঠিক(?: আছে)?)' +
-  '|কোনো ভুল নেই|কোন ভুল নেই|কোনো সমস্যা নেই|ওটাই ঠিক|সব মিলে গেছে' +
+  '|(?:কোনো |কোন )?ভুল (?:নেই|নাই)|কোনো সমস্যা নেই|ওটাই ঠিক|সব মিলে গেছে|অবশ্যই|সব মিলছে|ঠিকই তো' +
   '|(?:shob |sob |ekdom )?(?:thik(?: (?:ache|ase|achhe))?|tik(?: (?:ache|ase))?)' +
   '|ok(?:ay)?|alright|correct|all correct|everything is correct|all good|no problem)';
-const ACKNOWLEDGEMENT = '(?:শুনেছি|শুনছি|বুঝেছি|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি|পারছি|পেরেছি|পাইছি|got it|understood)';
-const PROCEED = '(?:আগেরটাই রাখুন|সিরি(?:য়|য়)াল (?:দিন|দেন|দিয়া দেন|দিয়ে দেন)|বুক (?:করে দিন|করেন|করুন)|বুকিং করুন|লিখে নেন|book it|go ahead)';
+const ACKNOWLEDGEMENT = '(?:শুনেছি|শুনছি|বুঝেছি|বুঝছি|ধন্যবাদ|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি|পারছি|পেরেছি|পাইছি|got it|understood)';
+const PROCEED = '(?:আগেরটাই রাখ(?:ুন|েন)|সিরি(?:য়|য়)াল (?:দিন|দেন|দিয়া দেন|দিয়ে দেন)|বুক (?:করে দিন|করেন|করুন)|বুকিং করুন|লিখে নেন|book it|go ahead)';
 
 const NO = /(?:^|\s)(?:না|নাহ|নাঃ|উঁহু|মিলে নাই|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?|ঠিক নেই|ঠিক না|ঠিক হয়নি|ঠিক নাই|সঠিক না|not correct|not right|incorrect|not okay|not ok|(?:thik|tik) (?:na|nai|nei|hoyni)|bhul(?: hoise| hoyeche)?|vul(?: hoise| hoyeche)?)(?=$|\s)/;
 const DOUBT = /(?:^|\s)(?:কিন্তু|তবে|হয়তো|মনে হয়|নিশ্চিত না|নিশ্চিত নই|হতে পারে|দেখি|একটু দাঁড়ান|but|maybe|probably|not sure|i think|wait|kintu|tobe|hoyto|mone hoy|sure na)(?=$|\s)/;
@@ -72,7 +67,7 @@ function confirmationReply(stage, text, words) {
     : `${AGREEMENT}|${PROCEED}`;
   // Only allow speech-recognition fillers when a complete acknowledgement follows.
   const prefix = stage === 'booked' ? `(?:(?:${YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*` : `(?:(?:${YES}|আচ্ছা|হুম) )*`;
-  const fullYesRe = new RegExp(`^(?:${prefix}${YES}|${prefix}(?:${accepted}))$`);
+  const fullYesRe = new RegExp(`^(?:${prefix}(?:${YES}|${accepted})|${YES} আচ্ছা)$`);
   if (fullYesRe.test(words)) return ['yes', null];
 
   const fields = new Set();

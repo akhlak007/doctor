@@ -9,47 +9,48 @@ NUMBERS = {
     'শূন্য': 0, 'এক': 1, 'দুই': 2, 'তিন': 3, 'চার': 4, 'পাঁচ': 5, 'ছয়': 6,
     'ছয়': 6, 'সাত': 7, 'আট': 8, 'নয়': 9, 'নয়': 9, 'দশ': 10, 'এগারো': 11,
     'এগার': 11, 'বারো': 12, 'তেরো': 13, 'চৌদ্দ': 14, 'পনেরো': 15, 'ষোল': 16,
-    'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'বিশ': 20, 'চব্বিশ': 24,
+    'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'বিশ': 20, 'চব্বিশ': 24, 'উনিশ': 19, 'একুশ': 21, 'বাইশ': 22, 'তেইশ': 23,
+    'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাশ': 27, 'আটাশ': 28, 'ঊনত্রিশ': 29, 'ত্রিশ': 30,
 }
 
 
 def age_months(text):
-    text = text.translate(EN_DIGITS).lower()
-    for phrase, count in {'দেড়': '1.5', 'দেড়': '1.5', 'আড়াই': '2.5', 'আড়াই': '2.5'}.items():
-        text = text.replace(phrase, count)
+    text = unicodedata.normalize('NFC', text).translate(EN_DIGITS).lower()
+    text = ' '.join(re.sub(r'[।,!]+', ' ', text).split())
+    text = re.sub(r'^(?:(?:জি|জ্বি|আচ্ছা|হ্যাঁ) +)+', '', text)
+    text = re.sub(r'^(?:(?:আমার )?(?:বাচ্চার|শিশুর|ছেলের|মেয়ের|ওর|তার) +)?'
+                  r'(?:বয়স(?:টা)?|age) +(?:(?:হচ্ছে|হলো|is) +)?', '', text)
+    text = re.sub(r' +(?:বয়স(?:টা)?|হবে|হয়েছে|বয়স হয়েছে|old)$', '', text)
+    text = text.replace('দেড়', '1.5').replace('আড়াই', '2.5')
 
-    def number(value):
-        if re.fullmatch(r'\d{1,3}(?:\.5)?', value):
-            return float(value)
-        return NUMBERS.get(value)
+    def amount(phrase):
+        value = phrase.removeprefix('সাড়ে ')
+        parsed = float(value) if re.fullmatch(r'[0-9]{1,3}(?:\.5)?', value) else NUMBERS.get(value)
+        return float('nan') if parsed is None else parsed + (0.5 if value != phrase else 0)
 
-    total = 0
-    found = False
-    for value, unit in re.findall(r'(\S+?)\s*(বছর|মাস|years?|months?)(?=\s|$|[।,.])', text):
-        amount = number(value)
-        if amount is None:
-            return None
-        found = True
-        total += amount * (12 if unit.startswith(('বছর', 'year')) else 1)
-    if found:
-        return int(total) if int(total) == total else None
-    value = number(text.strip(' ।,.'))
-    return int(value * 12) if value is not None else None
+    parts = re.fullmatch(r'(?:(?P<years>.+?) *(?:বছর|years?)(?= |$))?'
+                         r'(?: *(?P<months>.+?) *(?:মাস|months?))?', text)
+    if parts and (parts['years'] or parts['months']):
+        months = (amount(parts['years']) * 12 if parts['years'] else 0)
+        months += amount(parts['months']) if parts['months'] else 0
+    else:
+        months = amount(text) * 12
+    return int(months) if 0 <= months <= 216 and months % 1 == 0 else None
 
 
 # Match complete replies. A yes inside a question or a qualified statement cannot commit.
 YES = r'(?:হ্যাঁ|হ্যা|হাঁ|হা|জি|জ্বি|জী|জ্বী|yes|yep|yeah|yup|hae|ha+a+n?|han|hya|hy[aá]n|ji|jii|jee|jwi)'
 AGREEMENT = (
     r'(?:(?:সব(?:ই|গুলো)? |একদম )?(?:ঠিক(?:ই)?(?: আছে)?|সঠিক(?: আছে)?)'
-    r'|কোনো ভুল নেই|কোন ভুল নেই|কোনো সমস্যা নেই|ওটাই ঠিক|সব মিলে গেছে'
+    r'|(?:কোনো |কোন )?ভুল (?:নেই|নাই)|কোনো সমস্যা নেই|ওটাই ঠিক|সব মিলে গেছে|অবশ্যই|সব মিলছে|ঠিকই তো'
     r'|(?:shob |sob |ekdom )?(?:thik(?: (?:ache|ase|achhe))?|tik(?: (?:ache|ase))?)'
     r'|ok(?:ay)?|alright|correct|all correct|everything is correct|all good|no problem)'
 )
 ACKNOWLEDGEMENT = (
-    r'(?:শুনেছি|শুনছি|বুঝেছি|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি'
+    r'(?:শুনেছি|শুনছি|বুঝেছি|বুঝছি|ধন্যবাদ|শুনতে পেরেছি|বুঝতে পেরেছি|বুঝতে পারছি|শুনতে পাচ্ছি'
     r'|পারছি|পেরেছি|পাইছি|got it|understood)'
 )
-PROCEED = r'(?:আগেরটাই রাখুন|সিরি(?:য়|য়)াল (?:দিন|দেন|দিয়া দেন|দিয়ে দেন)|বুক (?:করে দিন|করেন|করুন)|বুকিং করুন|লিখে নেন|book it|go ahead)'
+PROCEED = r'(?:আগেরটাই রাখ(?:ুন|েন)|সিরি(?:য়|য়)াল (?:দিন|দেন|দিয়া দেন|দিয়ে দেন)|বুক (?:করে দিন|করেন|করুন)|বুকিং করুন|লিখে নেন|book it|go ahead)'
 NO = re.compile(
     r'(?<!\S)(?:না|নাহ|নাঃ|উঁহু|মিলে নাই|না গো|না ভাই|না আপু|no|nope|nah|na|naa+|ভুল(?: হয়েছে| আছে)?'
     r'|ঠিক নেই|ঠিক না|ঠিক হয়নি|ঠিক নাই|সঠিক না|not correct|not right|incorrect'
@@ -92,7 +93,7 @@ def confirmation_reply(stage, text, words):
     # Speech recognition sometimes transcribes the opening "জি" as "সি".
     # Treat it as a filler only when a complete acknowledgement follows.
     prefix = rf'(?:(?:{YES}|সি|আ|অ্যা|অ্যাঁ|হুম) )*' if stage == 'booked' else rf'(?:(?:{YES}|আচ্ছা|হুম) )*'
-    if re.fullmatch(rf'(?:{prefix}{YES}|{prefix}(?:{accepted}))', words):
+    if re.fullmatch(rf'(?:{prefix}{YES}|{prefix}(?:{accepted})|{YES} আচ্ছা)', words):
         return 'yes', None
     fields = {match.lastgroup for match in FIELD.finditer(words)}
     denied = bool(NO.search(words))

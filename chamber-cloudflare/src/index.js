@@ -60,7 +60,7 @@ async function synthesizeTts(text, env) {
   const apiKey = (env.ELEVENLABS_API_KEY || '').trim();
   if (!apiKey) return null;
 
-  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream`, {
     method: 'POST',
     headers: {
       'xi-api-key': apiKey,
@@ -68,13 +68,14 @@ async function synthesizeTts(text, env) {
       'Accept': 'audio/mpeg',
     },
     body: JSON.stringify({ text, model_id: modelId }),
+    signal: AbortSignal.timeout(6000),
   });
 
   if (!response.ok) {
     throw new Error('TTS_UPSTREAM_ERROR');
   }
 
-  return response.arrayBuffer();
+  return response.body;
 }
 
 export default {
@@ -129,14 +130,17 @@ export default {
       return jsonReply(503, { error: 'সেবাটি এখন প্রস্তুত নয়।' });
     }
     const clientIp = request.headers.get('CF-Connecting-IP');
+    const authorized = isAuthorized(request, token);
     if (!isVoice && clientIp && env.DASHBOARD_RATE_LIMIT) {
-      const { success } = await env.DASHBOARD_RATE_LIMIT.limit({ key: clientIp });
+      // Authorized speech traffic must not exhaust the booking or login budget.
+      const rateKey = authorized && path === '/api/demo/tts' ? `tts:${clientIp}` : clientIp;
+      const { success } = await env.DASHBOARD_RATE_LIMIT.limit({ key: rateKey });
       if (!success) {
         return jsonReply(429, { error: 'অনেকবার অনুরোধ করা হয়েছে। এক মিনিট পর চেষ্টা করুন।' },
           { 'Retry-After': '60' });
       }
     }
-    if (!isAuthorized(request, token)) {
+    if (!authorized) {
       return jsonReply(401, { error: 'অ্যাক্সেস কোডটি দেখুন।' });
     }
 

@@ -62,7 +62,7 @@ class ChamberTests(unittest.TestCase):
         self.assertIn('শুনতে পাচ্ছেন', self.say(call, '')['message'])
         self.booking.turn(self.now, call, 'hangup')
         second = self.start('+8801700000001')
-        self.assertEqual(second['message'], 'হ্যালো। শিশুর পুরো নাম বলবেন?')
+        self.assertEqual(second['message'], 'হ্যালো। আপনি সিরিয়াল নেওয়ার জন্য কল করেছেন। আপনার বাচ্চার পুরো নাম বলবেন?')
         for opening in ('হ্যালো', 'আচ্ছা', 'হ্যালো, আমি একটা সিরিয়াল নিতে চাই'):
             self.assertEqual(self.say(second['call_id'], opening)['stage'], 'name')
         self.assertEqual(self.say(second['call_id'], 'জি, বাচ্চার নাম মায়া  আক্তার')['stage'], 'age')
