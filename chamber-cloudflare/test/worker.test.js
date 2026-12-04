@@ -231,20 +231,20 @@ test('readback and booking play their exact audio and never fall back to the scr
 });
 
 test('the microphone waits for the greeting, and local speech handles consecutive failed cloud turns', async () => {
+  const clientCode = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const voiceCode = readFileSync(new URL('../public/voice-turns.js', import.meta.url), 'utf8');
   const played = [];
   const spoken = [];
   let cloudRequests = 0;
   let micStarts = 0;
   const voice = runInNewContext(`${voiceCode}
+    ${clientCode.slice(clientCode.indexOf('const recordedPrompts'), clientCode.indexOf('function simulatedThursday'))}
     new VoiceTurns(() => {}, () => {}, () => {}, cloud, local);`, {
     AbortController, URL, setTimeout, clearTimeout, window: {},
     Audio: class {
       play() { played.push(this.src); return Promise.resolve(); }
       pause() {}
     },
-    readyAudio: (reply) => reply.call_id ? 'hello' : undefined,
-    demoAudio: () => null,
     cloud: async () => { cloudRequests++; return null; },
     local: async (message) => {
       spoken.push(message);
@@ -258,8 +258,12 @@ test('the microphone waits for the greeting, and local speech handles consecutiv
     if (!voice.cancelAudio) micStarts++;
     else listen(); // Pressing the microphone button during playback also leaves the greeting running.
   };
-  voice.speak({ call_id: 'demo', stage: 'name', message: 'হ্যালো।' }, true);
-  assert.match(played[0], /hello\.mp3/);
+  const greeting = 'হ্যালো। আপনি সিরিয়াল নেওয়ার জন্য কল করেছেন। আপনার বাচ্চার পুরো নাম বলবেন?';
+  voice.speak({ call_id: 'demo', route: 'agent', stage: 'name', message: greeting }, true);
+  assert.equal(played[0], '/hello-full.mp3?v=4');
+  const deployedAudio = readFileSync(new URL('../public/hello-full.mp3', import.meta.url));
+  assert.ok(deployedAudio.length > 0);
+  assert.deepEqual(deployedAudio, readFileSync(new URL('../../static/voice/hello-full.mp3', import.meta.url)));
   assert.equal(micStarts, 0);
   voice.listen();
   assert.equal(micStarts, 0);
